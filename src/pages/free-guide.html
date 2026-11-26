@@ -19,13 +19,21 @@
     <div class="guide-form reveal">
       <h2>Where should I send your guide?</h2>
       <p>Enter your details and your free guide is yours.</p>
-      <form onsubmit="event.preventDefault();">
+      <form class="guide-signup" action="https://selinebeci.us16.list-manage.com/subscribe/post?u=f549ac23043f98370c7117e14&amp;id=ecdef49bb0" method="post" target="mc-frame">
         <label class="visually-hidden" for="g-name">First name</label>
         <input id="g-name" name="FNAME" placeholder="First name" autocomplete="given-name">
         <label class="visually-hidden" for="g-email">Email address</label>
         <input id="g-email" name="EMAIL" type="email" placeholder="Email address" autocomplete="email" required>
+        <div aria-hidden="true" style="position:absolute;left:-5000px"><input type="text" name="b_f549ac23043f98370c7117e14_ecdef49bb0" tabindex="-1" value=""></div>
         <button class="btn" type="submit">Send me the free guide</button>
       </form>
+      <iframe name="mc-frame" title="Sign-up" hidden></iframe>
+      <div class="guide-thanks" hidden>
+        <h3>Thank you<span class="guide-name"></span>, you're on the list.</h3>
+        <p>Your guide is ready for you below.</p>
+        <!-- Add the guide PDF link here when it is ready, e.g. href="/assets/guide.pdf" -->
+        <a class="btn guide-download" href="#" aria-disabled="true">Download the free guide</a>
+      </div>
       <p class="small">Your details stay private. Unsubscribe any time.</p>
       <ul class="inside">
         <li>Why effort and willpower stop working at a certain level</li>
@@ -48,3 +56,23 @@
     </div>
   </div>
 </section>
+
+<script>
+(function () {
+  var form = document.querySelector('.guide-signup');
+  if (!form) return;
+  form.addEventListener('submit', function () {
+    var btn = form.querySelector('button'); btn.disabled = true; btn.textContent = 'Sending…';
+    var name = form.querySelector('#g-name').value.trim();
+    var frame = document.querySelector('iframe[name="mc-frame"]'), done = false;
+    function finish() {
+      if (done) return; done = true;
+      document.querySelector('.guide-name').textContent = name ? ', ' + name : '';
+      form.hidden = true;
+      document.querySelector('.guide-thanks').hidden = false;
+    }
+    frame.addEventListener('load', finish, { once: true });
+    setTimeout(finish, 4000);
+  });
+})();
+</script>

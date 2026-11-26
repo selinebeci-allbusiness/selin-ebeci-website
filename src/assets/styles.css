@@ -32,6 +32,7 @@ h3 { font-size: clamp(1.35rem, 2vw, 1.65rem); }
 p { margin: 0 0 1.1em; }
 .label { display: inline-block; text-transform: uppercase; letter-spacing: .14em; font-weight: 800; font-size: 13px; margin: 0 0 1.2rem; }
 .lead { font-size: clamp(1.1rem, 1.6vw, 1.3rem); line-height: 1.65; }
+[hidden] { display: none !important; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .skip { position: absolute; left: -999px; top: 8px; background: #fff; padding: 8px 14px; z-index: 99; }
 .skip:focus { left: 8px; }
@@ -192,6 +193,8 @@ p { margin: 0 0 1.1em; }
 .guide-form { background: #fff; max-width: 620px; margin: 0 auto; padding: clamp(30px, 5vw, 54px); border-radius: var(--leaf); text-align: center; box-shadow: 0 30px 60px -36px rgba(77,73,83,.45); }
 .guide-form form { display: grid; gap: 14px; margin-top: 24px; }
 .guide-form input { font: inherit; font-size: 16px; padding: 18px 20px; border: 1px solid var(--light-marble); border-radius: var(--leaf); background: var(--paper); color: var(--text); }
+.guide-thanks { margin-top: 24px; }
+.guide-thanks h3 { margin-bottom: .3em; }
 .guide-form .small { font-size: 14px; opacity: .8; margin-top: 14px; }
 .inside { list-style: none; padding: 0; margin: 30px 0 0; display: grid; gap: 14px; text-align: left; }
 .inside li { padding-left: 34px; position: relative; }
