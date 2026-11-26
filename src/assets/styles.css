@@ -201,7 +201,7 @@ p { margin: 0 0 1.1em; }
 .inside li::before { content: ""; position: absolute; left: 0; top: .55em; width: 18px; height: 10px; border-radius: 9px 0; background: var(--coastal-blue); }
 
 /* Booking */
-.booking-frame { width: 100%; min-height: 1000px; border: 0; background: #fff; border-radius: var(--leaf); }
+.booking-frame { width: 100%; min-height: 800px; border: 0; background: #fff; border-radius: var(--leaf); }
 
 /* Footer: same structure as Authentic Self Hypnotherapy */
 .site-footer { background: #fff; color: var(--text); padding: 52px 6vw; }
