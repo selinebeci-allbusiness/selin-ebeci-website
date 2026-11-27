@@ -44,11 +44,11 @@ p { margin: 0 0 1.1em; }
 .narrow { max-width: 760px; margin-inline: auto; }
 
 /* Buttons */
-.btn { display: inline-block; background: var(--olive-charcoal); color: var(--light-marble); text-decoration: none; text-transform: uppercase; letter-spacing: .1em; font-weight: 800; font-size: 13.5px; padding: 20px 34px; border-radius: var(--leaf); border: 0; cursor: pointer; transition: background .25s, transform .25s; }
+.btn { display: inline-block; background: var(--dark-ceramic-purple); color: #fff; text-decoration: none; text-transform: uppercase; letter-spacing: .1em; font-weight: 800; font-size: 13.5px; padding: 20px 34px; border-radius: var(--leaf); border: 0; cursor: pointer; transition: background .25s, transform .25s; }
 .btn:hover { background: var(--dark-purple-vein); transform: translateY(-1px); }
 .btn.ghost { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px currentColor; }
 .btn.ghost:hover { background: rgba(77,73,83,.08); }
-.btn.light { background: var(--paper); color: var(--olive-charcoal); }
+.btn.light { background: var(--paper); color: var(--dark-ceramic-purple); }
 .btn.light:hover { background: #fff; }
 .btn-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
 .text-link { font-weight: 800; text-transform: uppercase; letter-spacing: .1em; font-size: 13px; text-decoration: none; border-bottom: 1px solid currentColor; padding-bottom: 3px; }
@@ -61,7 +61,7 @@ p { margin: 0 0 1.1em; }
 .nav { display: flex; align-items: center; gap: 30px; font-size: 15.5px; letter-spacing: .02em; }
 .nav a { text-decoration: none; padding: 6px 0; border-bottom: 1px solid transparent; transition: border-color .2s; }
 .nav a:hover, .nav a[aria-current="page"] { border-color: currentColor; }
-.nav a.nav-cta { background: var(--olive-charcoal); color: var(--light-marble); padding: 13px 22px; border-radius: var(--leaf); text-transform: uppercase; letter-spacing: .1em; font-weight: 800; font-size: 12.5px; border: 0; }
+.nav a.nav-cta { background: var(--dark-ceramic-purple); color: #fff; padding: 13px 22px; border-radius: var(--leaf); text-transform: uppercase; letter-spacing: .1em; font-weight: 800; font-size: 12.5px; border: 0; }
 .nav a.nav-cta:hover { background: var(--dark-purple-vein); }
 .menu-toggle { display: none; }
 
