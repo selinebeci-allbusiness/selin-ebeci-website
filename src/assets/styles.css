@@ -208,7 +208,7 @@ p { margin: 0 0 1.1em; }
 .footer-inner { max-width: 1126px; margin: 0 auto; display: grid; grid-template-columns: auto auto auto; justify-content: space-between; column-gap: 48px; align-items: center; }
 .f-logo { display: flex; align-items: flex-end; gap: 4px; text-decoration: none; }
 .f-logo img { height: 58px; width: auto; }
-.f-logo img + img { height: calc(58px * var(--ebeci)); margin-bottom: 4px; }
+.f-logo img + img { height: calc(58px * var(--ebeci)); margin-bottom: 2px; }
 .f-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 16px; line-height: 1.5; }
 .f-list li { display: flex; align-items: center; gap: 10px; }
 .f-list a, .f-legal a { color: var(--olive-charcoal); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
