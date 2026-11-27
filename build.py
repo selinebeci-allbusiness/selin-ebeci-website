@@ -8,9 +8,11 @@ The rest of the file is the page body. Shared header and footer live below.
   python3 build.py            # production build (absolute links)
   python3 build.py --preview  # relative links, noindex (for previews)
 """
-import json, re, shutil, sys
+import hashlib, json, re, shutil, sys
 from datetime import date
 from pathlib import Path
+
+CSS_VER = hashlib.md5((Path(__file__).parent / "src/assets/styles.css").read_bytes()).hexdigest()[:8]
 
 ROOT = Path(__file__).parent
 SRC, OUT = ROOT / "src", ROOT / "site"
@@ -105,7 +107,7 @@ def layout(meta, body):
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;600;800&family=Outfit:wght@200;300;400&display=swap">
 <link rel="stylesheet" href="https://use.typekit.net/{ADOBE_FONTS_ID}.css">
-<link rel="stylesheet" href="/assets/styles.css">
+<link rel="stylesheet" href="/assets/styles.css?v={CSS_VER}">
 </head>
 <body class="page-{path.strip("/").replace("/", "-") or "home"}">
 <a class="skip" href="#main">Skip to content</a>
