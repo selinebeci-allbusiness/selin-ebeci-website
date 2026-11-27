@@ -128,8 +128,8 @@ p { margin: 0 0 1.1em; }
 .compare .ours { background: rgba(114,89,92,.96); }
 
 /* Layers list */
-.layers { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
-.layers span { border: 1px solid rgba(243,245,246,.4); padding: 8px 16px; border-radius: var(--leaf); font-size: 14.5px; }
+.layers { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; list-style: none; padding: 0; }
+.layers span, .layers li { border: 1px solid rgba(243,245,246,.4); padding: 8px 16px; border-radius: var(--leaf); font-size: 14.5px; }
 
 /* Testimonials */
 .voices { background: var(--mist); }
