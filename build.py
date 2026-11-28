@@ -103,7 +103,9 @@ def layout(meta, body):
 <meta property="og:image" content="{SITE_URL}/assets/img/{meta.get("og", "selin-beach-white.jpg")}">
 <meta property="og:url" content="{url}">
 {robots}
-<link rel="icon" href="/assets/brand/favicon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/favicon-32.png?v=s1">
+<link rel="icon" type="image/png" sizes="256x256" href="/assets/brand/favicon.png?v=s1">
+<link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png?v=s1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;600;800&family=Outfit:wght@200;300;400&display=swap">
 <link rel="stylesheet" href="https://use.typekit.net/{ADOBE_FONTS_ID}.css">
