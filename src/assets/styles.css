@@ -78,7 +78,7 @@ p { margin: 0 0 1.1em; }
 .hero .lead { max-width: 560px; }
 .hero-method { display: table; margin: -.2rem 0 1.8rem; color: var(--dark-ceramic-purple); text-decoration: none; text-transform: uppercase; letter-spacing: .14em; font-weight: 800; font-size: 13px; border-bottom: 1px solid currentColor; padding-bottom: 3px; transition: color .2s; }
 .hero-method:hover { color: var(--dark-purple-vein); }
-.hero-label { font-size: 16px; }
+.hero-label { font-size: clamp(17px, 1.6vw, 20px); }
 .hero-photo { position: relative; }
 .hero-photo img { border-radius: 240px 240px 0 0; aspect-ratio: 4/5; object-fit: cover; width: 100%; box-shadow: 0 30px 60px -30px rgba(77,73,83,.45); }
 .hero-quote { position: relative; margin: 22px 0 0; max-width: none; background: rgba(243,245,246,.96); padding: 20px 22px; border-radius: var(--leaf); font-size: 15px; line-height: 1.55; box-shadow: 0 18px 40px -20px rgba(77,73,83,.5); }
