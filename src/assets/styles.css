@@ -140,6 +140,7 @@ p { margin: 0 0 1.1em; }
 .method-process li::marker { color: var(--dark-ceramic-purple); font-weight: 800; font-variant-numeric: tabular-nums; }
 .method-process li h3 { margin-bottom: .35rem; }
 .method-process li p { margin: 0; }
+.method-process li p + p { margin-top: .8rem; }
 
 /* Testimonials */
 .voices { background: var(--mist); }
