@@ -74,6 +74,7 @@ p { margin: 0 0 1.1em; }
 .hero { position: relative; overflow: hidden; background: var(--mist) url(/assets/img/marble-bg.jpg) center/cover; }
 .hero::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(243,245,246,.97) 0%, rgba(243,245,246,.9) 46%, rgba(243,245,246,.2) 100%); }
 .hero .wrap { position: relative; display: grid; grid-template-columns: 1.15fr .85fr; gap: 6vw; align-items: center; padding: clamp(56px, 8vw, 110px) 0; }
+.hero h1 { font-size: clamp(2.3rem, 4.3vw, 3.75rem); }
 .hero h1 em { font-style: normal; color: var(--dark-ceramic-purple); }
 .hero .lead { max-width: 560px; }
 .hero-method { display: table; margin: -.2rem 0 1.8rem; color: var(--dark-ceramic-purple); text-decoration: none; text-transform: uppercase; letter-spacing: .14em; font-weight: 800; font-size: 13px; border-bottom: 1px solid currentColor; padding-bottom: 3px; transition: color .2s; }
