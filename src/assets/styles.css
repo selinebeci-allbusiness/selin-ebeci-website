@@ -305,3 +305,15 @@ p { margin: 0 0 1.1em; }
 .ticks li { position: relative; padding: 14px 0 14px 30px; border-top: 1px solid rgba(77,73,83,.14); }
 .ticks li:last-child { border-bottom: 1px solid rgba(77,73,83,.14); }
 .ticks li::before { content: ""; position: absolute; left: 2px; top: 22px; width: 11px; height: 11px; background: var(--eucalyptus); border-radius: 6px 0; }
+
+/* Method page: two principles, grace highlighted */
+.principles-section { background: var(--paper); }
+.principles { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; align-items: stretch; }
+.principle { background: #fff; border-radius: var(--leaf); padding: clamp(32px, 4vw, 52px); }
+.principle h2 { font-size: clamp(1.7rem, 2.6vw, 2.3rem); }
+.principle.grace { background: var(--dark-ceramic-purple) url(/assets/img/leaves.webp) center/cover; color: var(--paper); }
+.principle.grace .label { color: var(--light-marble); }
+.principle.grace h2 { color: #fff; }
+.grace-line { font-family: var(--heading); font-weight: 300; font-size: 1.3rem; line-height: 1.5; margin-top: 18px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,.25); }
+.grace-line em { font-style: normal; color: var(--light-marble); border-bottom: 1px solid currentColor; }
+@media (max-width: 960px) { .principles { grid-template-columns: 1fr; } }
