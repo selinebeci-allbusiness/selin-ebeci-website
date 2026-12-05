@@ -297,3 +297,11 @@ p { margin: 0 0 1.1em; }
   .nav a { padding: 14px 0; border-bottom: 1px solid rgba(77,73,83,.1); }
   .nav a.nav-cta { order: 10; margin-top: 18px; text-align: center; padding: 18px; }
 }
+/* Willpower section (home) */
+.willpower { background: #fff; }
+.willpower h2 { font-size: clamp(1.9rem, 3.2vw, 2.7rem); }
+.willpower .split img { aspect-ratio: 604/626; box-shadow: 0 30px 60px -30px rgba(77,73,83,.45); }
+.ticks { list-style: none; padding: 0; margin: 26px 0 0; }
+.ticks li { position: relative; padding: 14px 0 14px 30px; border-top: 1px solid rgba(77,73,83,.14); }
+.ticks li:last-child { border-bottom: 1px solid rgba(77,73,83,.14); }
+.ticks li::before { content: ""; position: absolute; left: 2px; top: 22px; width: 11px; height: 11px; background: var(--eucalyptus); border-radius: 6px 0; }
