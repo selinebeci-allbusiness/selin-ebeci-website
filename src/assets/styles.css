@@ -308,7 +308,7 @@ p { margin: 0 0 1.1em; }
 
 /* Method page: two principles, grace highlighted */
 .principles-section { background: var(--paper); }
-.principles { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; align-items: stretch; }
+.principles { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 24px; align-items: stretch; }
 .principle { background: #fff; border-radius: var(--leaf); padding: clamp(32px, 4vw, 52px); }
 .principle h2 { font-size: clamp(1.7rem, 2.6vw, 2.3rem); }
 .principle.grace { background: var(--dark-ceramic-purple) url(/assets/img/leaves.webp) center/cover; color: var(--paper); }
@@ -316,4 +316,5 @@ p { margin: 0 0 1.1em; }
 .principle.grace h2 { color: #fff; }
 .grace-line { font-family: var(--heading); font-weight: 300; font-size: 1.3rem; line-height: 1.5; margin-top: 18px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,.25); }
 .grace-line em { font-style: normal; color: var(--light-marble); border-bottom: 1px solid currentColor; }
-@media (max-width: 960px) { .principles { grid-template-columns: 1fr; } }
+@media (max-width: 1120px) { .principles { grid-template-columns: 1fr 1fr; } .principle.grace { grid-column: 1 / -1; } }
+@media (max-width: 760px) { .principles { grid-template-columns: 1fr; } }
