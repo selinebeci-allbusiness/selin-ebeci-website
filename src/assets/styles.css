@@ -172,6 +172,7 @@ p { margin: 0 0 1.1em; }
 /* Page hero (inner pages) */
 .page-hero { background: var(--coastal-blue); position: relative; overflow: hidden; }
 .page-hero::after { content: ""; position: absolute; inset: 0; background: url(/assets/img/strata.png) center/cover; opacity: .28; pointer-events: none; }
+.page-hero.leaves::after { background: url(/assets/img/leaves.webp) center/cover no-repeat; opacity: 1; }
 .page-hero .wrap { position: relative; z-index: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 6vw; align-items: center; padding: clamp(60px, 8vw, 110px) 0; }
 .page-hero img { border-radius: var(--leaf); width: 100%; aspect-ratio: 5/4; object-fit: cover; box-shadow: 0 30px 60px -30px rgba(77,73,83,.55); }
 
