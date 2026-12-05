@@ -26,7 +26,8 @@ PHONE_DISPLAY, PHONE_TEL = "0466 480 926", "+61466480926"
 INSTAGRAM = "https://www.instagram.com/selinonthemind/"
 FACEBOOK = "https://www.facebook.com/selinebecihypnotherapy"
 GOOGLE_REVIEWS = ("https://www.google.com/maps/place/Selin+Ebeci+Hypnotherapy/@-28.6345903,153.5846361,17z/"
-                  "data=!4m8!3m7!1s0x6b9063ed61006ce5:0x63cf826f93681525!8m2!3d-28.6345903!4d153.587211!9m1!1b1")
+                  "data=!4m8!3m7!1s0x6b9063ed61006ce5:0x63cf826f93681525!8m2!3d-28.6345903!4d153.587211!9m1!1b1!16s%2Fg%2F11y3mckg40"
+                  "?entry=ttu&g_ep=EgoyMDI2MTIwMi4wIKXMDSoASAFQAw%3D%3D")
 ADOBE_FONTS_ID = "hfx0nru"
 
 NAV = [("About Selin", "/about"), ("The Method", "/method"), ("Book a Free Session", "/strategy"),
