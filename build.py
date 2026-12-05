@@ -30,7 +30,8 @@ GOOGLE_REVIEWS = ("https://www.google.com/maps/place/Selin+Ebeci+Hypnotherapy/@-
                   "?entry=ttu&g_ep=EgoyMDI2MTIwMi4wIKXMDSoASAFQAw%3D%3D")
 ADOBE_FONTS_ID = "hfx0nru"
 
-NAV = [("About Selin", "/about"), ("The Method", "/method"), ("Book a Free Session", "/strategy"),
+NAV = [("About Selin", "/about"), ("The Method", "/method"), ("Packages", "/packages"),
+       ("Book a Free Session", "/strategy"),
        ("Speaking", "/speaking"), ("Free Guide", "/free-guide")]
 
 ICON = {

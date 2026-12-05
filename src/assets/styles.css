@@ -277,3 +277,14 @@ p { margin: 0 0 1.1em; }
 .greview img { width: 100%; max-width: 384px; height: auto; margin: 0 auto; display: block; }
 .greviews-more { text-align: center; margin-top: 18px; }
 .reviews-section { background: var(--paper); }
+
+/* Packages page */
+.offer-cards.packages .offer-card { display: flex; flex-direction: column; }
+.offer-cards.packages h3 { font-size: 1.9rem; margin: 0 0 10px; }
+.offer-cards.packages ul { list-style: none; padding: 0; margin: 18px 0 0; border-top: 1px solid rgba(77,73,83,.15); }
+.offer-cards.packages li { padding: 11px 0 11px 26px; border-bottom: 1px solid rgba(77,73,83,.1); position: relative; font-size: .97rem; }
+.offer-cards.packages li::before { content: ""; position: absolute; left: 2px; top: 17px; width: 10px; height: 10px; background: var(--eucalyptus); border-radius: 6px 0; }
+.offer-cards.packages .featured { background: var(--dark-purple-vein); color: var(--paper); }
+.offer-cards.packages .featured .meta { color: var(--light-marble); }
+.offer-cards.packages .featured h3 { color: var(--paper); }
+.offer-cards.packages .featured ul, .offer-cards.packages .featured li { border-color: rgba(255,255,255,.18); }
