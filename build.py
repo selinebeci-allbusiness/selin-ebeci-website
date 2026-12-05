@@ -125,7 +125,27 @@ def layout(meta, body):
 '''
 
 
+REVIEWERS = {
+    "brendan": ("Brendan Browning", 454), "joe": ("Joe Ashford", 538), "lily": ("Lily Rose McDonald", 433),
+    "morgan": ("Morgan Minchin", 202), "natua": ("Natua Metuarau", 391), "randall": ("Randall Griffith", 307),
+}
+
+
+def reviews(m):
+    """{{REVIEWS:joe,lily}} -> grid of Google review cards (screenshots), linking to the Google reviews page."""
+    keys = [k.strip() for k in m.group(1).split(",")]
+    cards = "".join(
+        f'<figure class="greview reveal"><a href="{{{{GOOGLE}}}}" target="_blank" rel="noopener">'
+        f'<img src="/assets/img/reviews/google-review-{k}.png" alt="Google review by {REVIEWERS[k][0]}, 5 stars" '
+        f'width="384" height="{REVIEWERS[k][1]}" loading="lazy"></a></figure>' for k in keys)
+    cls = "greviews" + (" two" if len(keys) == 2 else "")
+    return (f'<div class="{cls}">{cards}</div>'
+            '<p class="greviews-more"><a class="rating" href="{{GOOGLE}}" target="_blank" rel="noopener">'
+            '<span class="stars" aria-hidden="true">★★★★★</span> Read all 26 five-star Google reviews</a></p>')
+
+
 def fill(text):
+    text = re.sub(r"\{\{REVIEWS:([a-z, ]+)\}\}", reviews, text)
     return (text.replace("{{BOOK}}", "/strategy").replace("{{BOOKING_URL}}", BOOKING_URL)
                 .replace("{{AUTHENTIC}}", AUTHENTIC).replace("{{EMAIL}}", EMAIL)
                 .replace("{{GOOGLE}}", GOOGLE_REVIEWS).replace("{{PHONE_TEL}}", PHONE_TEL))

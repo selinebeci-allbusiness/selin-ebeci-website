@@ -268,3 +268,12 @@ p { margin: 0 0 1.1em; }
   .video-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
   .btn { width: 100%; text-align: center; }
 }
+
+/* Google review cards (screenshots), used across pages */
+.greviews { columns: 3 280px; column-gap: 24px; margin-top: 46px; }
+.greviews.two { columns: 2 280px; max-width: 860px; margin-left: auto; margin-right: auto; }
+.greview { break-inside: avoid; margin: 0 0 24px; background: #fff; border-radius: var(--leaf); padding: 18px 14px 8px; box-shadow: 0 18px 40px -24px rgba(77,73,83,.35); }
+.greview a { display: block; }
+.greview img { width: 100%; max-width: 384px; height: auto; margin: 0 auto; display: block; }
+.greviews-more { text-align: center; margin-top: 18px; }
+.reviews-section { background: var(--paper); }
