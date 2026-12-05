@@ -32,7 +32,7 @@ ADOBE_FONTS_ID = "hfx0nru"
 
 NAV = [("About Selin", "/about"), ("The Method", "/method"), ("Packages", "/packages"),
        ("Book a Free Session", "/strategy"), ("Testimonials", "/testimonials"),
-       ("Speaking", "/speaking"), ("Free Guide", "/free-guide")]
+       ("Speaking", "/speaking"), ("Blog", "/blog"), ("Free Guide", "/free-guide")]
 
 ICON = {
     "pin": '<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
@@ -115,7 +115,7 @@ def layout(meta, body):
 </head>
 <body class="page-{path.strip("/").replace("/", "-") or "home"}">
 <a class="skip" href="#main">Skip to content</a>
-{header(path)}
+{header("/blog" if path.startswith("/blog/") else path)}
 <main id="main">
 {body}
 </main>
