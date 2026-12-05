@@ -288,3 +288,7 @@ p { margin: 0 0 1.1em; }
 .offer-cards.packages .featured .meta { color: var(--light-marble); }
 .offer-cards.packages .featured h3 { color: var(--paper); }
 .offer-cards.packages .featured ul, .offer-cards.packages .featured li { border-color: rgba(255,255,255,.18); }
+
+/* Testimonials page */
+.video-grid.three { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 1180px) { .video-grid.three { grid-template-columns: repeat(2, 1fr); } }
