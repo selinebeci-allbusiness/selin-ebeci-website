@@ -356,3 +356,11 @@ p { margin: 0 0 1.1em; }
 .wide-video { margin: 46px auto 0; max-width: 1040px; }
 .wide-video video { width: 100%; height: auto; aspect-ratio: 16/9; display: block; border-radius: var(--leaf); background: #222; box-shadow: 0 30px 60px -30px rgba(77,73,83,.55); }
 @media (max-width: 960px) { .reel-split { grid-template-columns: 1fr; } .reel-frame { max-width: 360px; margin: 0 auto; } }
+
+/* Free guide cover + thank-you page */
+.guide-visual.cover { max-width: 380px; }
+.guide-visual.cover img { aspect-ratio: auto; box-shadow: 0 30px 60px -28px rgba(77,73,83,.55); }
+.thanks-hero { background: var(--paper); padding-bottom: 40px; }
+.thanks-hero h1 { font-size: clamp(2.1rem, 4.2vw, 3.3rem); }
+.thanks-book { padding-top: 50px; }
+.thanks-list { text-align: left; max-width: 620px; margin: 18px auto 22px; }

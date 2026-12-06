@@ -1,15 +1,14 @@
-<!-- {"title": "Free Guide | Selin Ebeci", "description": "Download Selin Ebeci's free guide for high achievers: the hidden patterns that keep you circling the same level, and how to begin rising beyond them.", "path": "/free-guide"} -->
+<!-- {"title": "Free Guide: The 3 Biggest Mistakes High Achievers Make | Selin Ebeci", "description": "Download Selin Ebeci's free guide: the 3 biggest mistakes high achievers make when trying to reach their next level, and how to avoid them.", "path": "/free-guide", "og": "guide/guide-cover.jpg"} -->
 
 <section class="guide-hero">
   <div class="wrap reveal">
     <span class="label">Free guide</span>
-    <h1>The 5 Invisible Ceilings Holding High Achievers Back</h1>
-    <h2>And how to start rising beyond them</h2>
-    <p class="lead narrow">Discover why trying harder keeps you at the same level, and the first subconscious shifts that open the way to your next one.</p>
+    <h1>The 3 Biggest Mistakes High Achievers Make When Trying to Reach Their Next Level</h1>
+    <h2>And how to avoid them</h2>
+    <p class="lead narrow">Discover why trying harder, pushing through procrastination and fighting self-sabotage keep you at the same level, and what to do instead.</p>
     <a class="text-link" href="#get-guide">Get your free guide below</a>
-    <div class="guide-visual">
-      <span class="tag">Placeholder image</span>
-      <img src="/assets/img/selin-beach-pink.jpg" alt="Selin Ebeci on the beach at sunrise" width="1600" height="1066">
+    <div class="guide-visual cover">
+      <img src="/assets/guide/guide-cover.jpg" alt="Cover of the free guide: The 3 biggest mistakes high achievers make when trying to reach their next level, by Selin Ebeci" width="909" height="1287">
     </div>
   </div>
 </section>
@@ -28,18 +27,12 @@
         <button class="btn" type="submit">Send me the free guide</button>
       </form>
       <iframe name="mc-frame" title="Sign-up" hidden></iframe>
-      <div class="guide-thanks" hidden>
-        <h3>Thank you<span class="guide-name"></span>, you're on the list.</h3>
-        <p>Your guide is ready for you below.</p>
-        <!-- Add the guide PDF link here when it is ready, e.g. href="/assets/guide.pdf" -->
-        <a class="btn guide-download" href="#" aria-disabled="true">Download the free guide</a>
-      </div>
-      <p class="small">Your details stay private. Unsubscribe any time.</p>
+            <p class="small">Your details stay private. Unsubscribe any time.</p>
       <ul class="inside">
-        <li>Why effort and willpower stop working at a certain level</li>
-        <li>The hidden identity patterns behind career, relationship and money plateaus</li>
-        <li>How family stories quietly set your ceiling</li>
-        <li>A simple first step to begin shifting your inner sense of what's possible</li>
+        <li>Why hard work and willpower stop working at a certain level</li>
+        <li>The hidden reason behind procrastination, and why discipline doesn't fix it</li>
+        <li>Why self-sabotage keeps returning you to the level that feels familiar</li>
+        <li>What to do instead, with Selin's own story and real client experiences</li>
       </ul>
     </div>
   </div>
@@ -63,16 +56,11 @@
   if (!form) return;
   form.addEventListener('submit', function () {
     var btn = form.querySelector('button'); btn.disabled = true; btn.textContent = 'Sending…';
-    var name = form.querySelector('#g-name').value.trim();
+    try { sessionStorage.setItem('guideName', form.querySelector('#g-name').value.trim()); } catch (e) {}
     var frame = document.querySelector('iframe[name="mc-frame"]'), done = false;
-    function finish() {
-      if (done) return; done = true;
-      document.querySelector('.guide-name').textContent = name ? ', ' + name : '';
-      form.hidden = true;
-      document.querySelector('.guide-thanks').hidden = false;
-    }
-    frame.addEventListener('load', finish, { once: true });
-    setTimeout(finish, 4000);
+    function go() { if (done) return; done = true; window.location.href = '/free-guide/thank-you'; }
+    frame.addEventListener('load', go, { once: true });
+    setTimeout(go, 4000);
   });
 })();
 </script>
