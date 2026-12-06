@@ -18,12 +18,13 @@
     <div class="guide-form reveal">
       <h2>Where should I send your guide?</h2>
       <p>Enter your details and your free guide is yours.</p>
-      <form class="guide-signup" action="https://selinebeci.us16.list-manage.com/subscribe/post?u=f549ac23043f98370c7117e14&amp;id=ecdef49bb0" method="post" target="mc-frame">
+      <form class="guide-signup" action="https://assets.mailerlite.com/jsonp/2850220/forms/206101707522835470/subscribe" method="post" target="mc-frame">
         <label class="visually-hidden" for="g-name">First name</label>
-        <input id="g-name" name="FNAME" placeholder="First name" autocomplete="given-name">
+        <input id="g-name" name="fields[name]" placeholder="First name" autocomplete="given-name">
         <label class="visually-hidden" for="g-email">Email address</label>
-        <input id="g-email" name="EMAIL" type="email" placeholder="Email address" autocomplete="email" required>
-        <div aria-hidden="true" style="position:absolute;left:-5000px"><input type="text" name="b_f549ac23043f98370c7117e14_ecdef49bb0" tabindex="-1" value=""></div>
+        <input id="g-email" name="fields[email]" type="email" placeholder="Email address" autocomplete="email" required>
+        <input type="hidden" name="ml-submit" value="1">
+        <input type="hidden" name="anticsrf" value="true">
         <button class="btn" type="submit">Send me the free guide</button>
       </form>
       <iframe name="mc-frame" title="Sign-up" hidden></iframe>
