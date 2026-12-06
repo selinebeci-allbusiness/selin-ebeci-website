@@ -364,3 +364,12 @@ p { margin: 0 0 1.1em; }
 .thanks-hero h1 { font-size: clamp(2.1rem, 4.2vw, 3.3rem); }
 .thanks-book { padding-top: 50px; }
 .thanks-list { text-align: left; max-width: 620px; margin: 18px auto 22px; }
+
+/* Thank-you page: calendar first */
+.thanks-top { padding: 28px 0 40px; }
+.thanks-top .sent-note { margin: 0 auto 26px; max-width: 900px; background: #fff; border-radius: var(--leaf); padding: 14px 20px; font-size: .98rem; text-align: center; box-shadow: 0 12px 30px -24px rgba(77,73,83,.5); }
+.thanks-top .sent-note > span[aria-hidden] { color: var(--eucalyptus); font-weight: 800; margin-right: 4px; }
+.thanks-top .sent-note .muted { display: block; font-size: .88rem; opacity: .8; margin-top: 2px; }
+.thanks-top h1 { text-align: center; font-size: clamp(1.9rem, 3.6vw, 2.8rem); margin-bottom: 6px; }
+.thanks-top .lead { text-align: center; margin: 0 auto 18px; }
+.thanks-why { padding-top: 30px; }
