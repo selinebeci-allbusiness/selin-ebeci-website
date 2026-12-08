@@ -8,7 +8,7 @@ The rest of the file is the page body. Shared header and footer live below.
   python3 build.py            # production build (absolute links)
   python3 build.py --preview  # relative links, noindex (for previews)
 """
-import hashlib, json, re, shutil, sys
+import hashlib, html, json, re, shutil, sys
 from datetime import date
 from pathlib import Path
 
@@ -139,21 +139,28 @@ REVIEWERS = {
 }
 
 
+REVIEW_TEXT = {'brendan': "I had my first hypnotherapy session with Selin and was genuinely impressed. I went in a bit skeptical but she put me at ease straight away and guided me through the whole process really well. I went much deeper into the state than I expected, while still feeling completely in control the entire time.|What stood out was how naturally the session flowed. Selin has a calm, grounded presence and she's clearly skilled at guiding you to useful insights without forcing anything. I came away with a much clearer understanding of some patterns I'd been stuck in, and it left me feeling very peaceful but motivated to grow further.|I'd recommend Selin to anyone curious about hypnotherapy, even if you're not sure it's for you. Selin makes it a comfortable, completely professional and impactful experience.", 'randall': "I myself am a certified hypnotherapist and I have used Selin's talents off and on for more than a year. She is, by all measures, an exceptional hypnotherapist who takes a methodical and careful approach to one's issues and then develops an individualized session based on your responses. As the other reviews mentioned, she is an outstanding listener, completely non-judgmental and a wonderful guide. I have spontaneously arrived at solutions to my issues with her guidance and suggestions. I could not recommend her more highly.", 'joe': "My hypnotherapy session with Selin was a truly unique experience—unlike anything I've done before. It was incredibly imaginative and deeply visual, almost like being guided through a vivid inner journey crafted specifically for me. The way she led the session made it feel both mystical and grounded, with each step flowing logically and purposefully.|What stood out most was how meaningful it all felt. Every image, feeling, and moment seemed to connect to something deeper within me, and by the end of it, I had a clearer understanding of myself and my patterns. Selin has a real gift for weaving together intuition, insight, and clarity in a way that feels both creative and profoundly healing.|I came out of it feeling shifted—more connected, more aware, and more in tune with what I truly need. I can't recommend her enough if you're looking for an experience that is not only therapeutic but also beautifully imaginative and soul-level meaningful.", 'lily': "I've have done 6 sessions with Selin and it has genuinely changed my life.|When I started I was navigating PTSD and feeling really stuck. Selin has a gift for helping you access the subconscious where I discovered some deeply rooted limiting beliefs and memories that were holding me back. We've done incredible work on rewiring those beliefs and reprocessing old memories that were keeping me stuck.|Her container is very calming and safe. I always leave sessions feeling freer and more like myself.|Highly recommend if you're doing deep healing work! So greatful for Selin 💕💕", 'natua': "I have worked with Selin over 6 session to initially to understand and stop my nail biting. after the first session I had stopped! This was a chronic issue for me and felt like this was the only thing that could help me. From our first meeting on an online face call Seline was really helpful, kind,generous and a great communicator she was very flexible and intuitive into know what my needs were. Along side the nail bitting I did sessions on other areas of my life which needed addressing as they came up in sessions.|I'm planning on doing more sessions with Seline as I've found hypnotherapy is a very effective way to help problems which feel like they are stuck or dwell in the subconscious mind.", 'morgan': 'Selin is an incredible hypnotherapist. She is a very passionate and caring individual, her sessions always feel like a safe space to be vulnerable, share and heal. Selin is a very dedicated and experienced professional and I would definitely recommend her to all'}
+
+
 def reviews(m):
-    """{{REVIEWS:joe,lily}} -> grid of Google review cards (screenshots), linking to the Google reviews page."""
-    keys = [k.strip() for k in m.group(1).split(",")]
-    cards = "".join(
-        f'<figure class="greview reveal"><a href="{{{{GOOGLE}}}}" target="_blank" rel="noopener">'
-        f'<img src="/assets/img/reviews/google-review-{k}.png" alt="Google review by {REVIEWERS[k][0]}, 5 stars" '
-        f'width="384" height="{REVIEWERS[k][1]}" loading="lazy"></a></figure>' for k in keys)
+    """{{REVIEWS:joe,lily}} -> grid of Google review cards (screenshots + the review as text), linking to the Google reviews page.
+    {{REVIEWS_NOLINK:...}} leaves out the 'Read all 26' line."""
+    nolink, keys = m.group(1), [k.strip() for k in m.group(2).split(",")]
+    def card(k):
+        paras = "".join(f"<p>{html.escape(p)}</p>" for p in REVIEW_TEXT[k].split("|"))
+        return (f'<figure class="greview reveal"><a href="{{{{GOOGLE}}}}" target="_blank" rel="noopener">'
+                f'<img src="/assets/img/reviews/google-review-{k}.png" alt="Google review by {REVIEWERS[k][0]}, five stars" '
+                f'width="384" height="{REVIEWERS[k][1]}" loading="lazy"></a>'
+                f'<details class="greview-text"><summary>Read as text</summary><blockquote>{paras}'
+                f'<footer>{REVIEWERS[k][0]}, Google review, five stars</footer></blockquote></details></figure>')
     cls = "greviews" + (" two" if len(keys) == 2 else "")
-    return (f'<div class="{cls}">{cards}</div>'
-            '<p class="greviews-more"><a class="rating" href="{{GOOGLE}}" target="_blank" rel="noopener">'
-            '<span class="stars" aria-hidden="true">★★★★★</span> Read all 26 five-star Google reviews</a></p>')
+    more = "" if nolink else ('<p class="greviews-more"><a class="rating" href="{{GOOGLE}}" target="_blank" rel="noopener">'
+                              '<span class="stars" aria-hidden="true">★★★★★</span> Read all 26 five-star Google reviews</a></p>')
+    return f'<div class="{cls}">{"".join(card(k) for k in keys)}</div>' + more
 
 
 def fill(text):
-    text = re.sub(r"\{\{REVIEWS:([a-z, ]+)\}\}", reviews, text)
+    text = re.sub(r"\{\{REVIEWS(_NOLINK)?:([a-z, ]+)\}\}", reviews, text)
     return (text.replace("{{BOOK}}", "/strategy").replace("{{BOOKING_URL}}", BOOKING_URL)
                 .replace("{{AUTHENTIC}}", AUTHENTIC).replace("{{EMAIL}}", EMAIL)
                 .replace("{{GOOGLE}}", GOOGLE_REVIEWS).replace("{{PHONE_TEL}}", PHONE_TEL))

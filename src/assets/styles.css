@@ -445,3 +445,14 @@ html { scroll-behavior: smooth; }
 @media (max-width: 960px) { .st-proof { grid-template-columns: 1fr 1fr; } .st-quote-col { grid-column: 1 / -1; } }
 @media (max-width: 900px) { .st-hero::before { background: rgba(243,245,246,.93); } .st-cta .btn { width: 100%; text-align: center; } }
 @media (max-width: 620px) { .st-proof { grid-template-columns: 1fr; } .st-cal { padding: 0; background: none; } }
+/* Review text toggle under each Google review screenshot */
+.greview-text { margin: 4px 4px 6px; }
+.greview-text summary { cursor: pointer; font-size: 12.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--dark-ceramic-purple); padding: 6px 0; list-style: none; }
+.greview-text summary::-webkit-details-marker { display: none; }
+.greview-text summary::after { content: " +"; }
+.greview-text[open] summary::after { content: " –"; }
+.greview-text blockquote { margin: 6px 0 10px; font-size: 15px; line-height: 1.6; }
+.greview-text blockquote p { margin: 0 0 10px; }
+.greview-text footer { font-size: 12.5px; font-weight: 700; opacity: .8; }
+.quotes.one { grid-template-columns: 1fr; max-width: 760px; margin-left: auto; margin-right: auto; }
+.video-grid.one { grid-template-columns: minmax(0, 340px); justify-content: center; }
