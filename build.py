@@ -46,7 +46,14 @@ def icon(name):
     return f'<svg class="f-icon" viewBox="0 0 24 24" aria-hidden="true">{ICON[name]}</svg>'
 
 
-def header(current):
+def header(current, minimal=False):
+    if minimal:
+        return '''<header class="site-header minimal">
+  <a class="name-left" href="/" aria-label="Selin Ebeci, home"><img src="/assets/brand/selin.svg" alt="Selin" width="1017" height="672"></a>
+  <span></span>
+  <a class="name-right" href="/" tabindex="-1" aria-hidden="true"><img src="/assets/brand/ebeci.svg" alt="" width="1017" height="672"></a>
+  <a class="nav-cta min-cta" href="#book">Book a free call</a>
+</header>'''
     links = []
     for label, href in NAV:
         cls = ' class="nav-cta"' if href == "/strategy" else ""
@@ -99,7 +106,7 @@ def layout(meta, body):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{meta["title"]}</title>
 <meta name="description" content="{meta["description"]}">
-<link rel="canonical" href="{url}">
+<link rel="canonical" href="{SITE_URL + meta["canonical"] if meta.get("canonical") else url}">
 <meta property="og:title" content="{meta["title"]}">
 <meta property="og:description" content="{meta["description"]}">
 <meta property="og:image" content="{SITE_URL}/assets/img/{meta.get("og", "selin-beach-white.jpg")}">
@@ -115,7 +122,7 @@ def layout(meta, body):
 </head>
 <body class="page-{path.strip("/").replace("/", "-") or "home"}">
 <a class="skip" href="#main">Skip to content</a>
-{header("/blog" if path.startswith("/blog/") else path)}
+{header("/blog" if path.startswith("/blog/") else path, meta.get("minimal", False))}
 <main id="main">
 {body}
 </main>
