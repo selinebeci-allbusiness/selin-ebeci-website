@@ -19,7 +19,7 @@ SRC, OUT = ROOT / "src", ROOT / "site"
 PREVIEW = "--preview" in sys.argv
 
 SITE_URL = "https://www.selinebeci.com"
-BOOKING_URL = "https://authenticselfhypnotherapy.as.me/strategy"
+BOOKING_URL = "https://authenticselfhypnotherapy.as.me/?appointmentType=101316430"
 AUTHENTIC = "https://www.authenticselfhypnotherapy.com.au"
 EMAIL = "hello@selinebeci.com"
 PHONE_DISPLAY, PHONE_TEL = "0466 480 926", "+61466480926"
