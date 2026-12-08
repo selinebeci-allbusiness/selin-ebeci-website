@@ -456,3 +456,20 @@ html { scroll-behavior: smooth; }
 .greview-text footer { font-size: 12.5px; font-weight: 700; opacity: .8; }
 .quotes.one { grid-template-columns: 1fr; max-width: 760px; margin-left: auto; margin-right: auto; }
 .video-grid.one { grid-template-columns: minmax(0, 340px); justify-content: center; }
+/* FAQ */
+.faq-list { display: grid; gap: 14px; }
+.faq-item { background: #fff; border-radius: var(--leaf); padding: 0 28px; }
+.faq-item summary { cursor: pointer; list-style: none; padding: 24px 36px 24px 0; position: relative; font-family: var(--heading); font-weight: 300; font-size: clamp(1.2rem, 1.8vw, 1.45rem); line-height: 1.4; }
+.faq-item summary::-webkit-details-marker { display: none; }
+.faq-item summary::after { content: "+"; position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: 1.6rem; color: var(--dark-ceramic-purple); transition: transform .2s; }
+.faq-item[open] summary::after { transform: translateY(-50%) rotate(45deg); }
+.faq-a { padding: 0 0 18px; }
+.faq-a p { font-size: 1.02rem; }
+.faq-more { margin-top: 26px; }
+/* Blog post headings and quotes */
+.post-body h2 { font-size: clamp(1.5rem, 2.4vw, 1.9rem); margin: 2.2rem 0 .8rem; }
+.post-body blockquote, blockquote.definition { margin: 2rem 0; padding: 28px 32px; background: #fff; border-radius: var(--leaf); font-family: var(--heading); font-weight: 300; font-size: clamp(1.2rem, 2vw, 1.45rem); line-height: 1.5; color: var(--dark-ceramic-purple); }
+blockquote.definition p { font: inherit; margin: 0 0 12px; }
+blockquote.definition cite { font-family: var(--body); font-style: normal; font-weight: 800; font-size: 12.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--text); }
+.layers-section { background: #fff; }
+.text-link { font-weight: 800; color: var(--dark-ceramic-purple); }
