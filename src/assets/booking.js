@@ -27,6 +27,29 @@
   function dayKey(iso) { return new Intl.DateTimeFormat("en-CA", { timeZone: clientTz }).format(new Date(iso)); }
   function tzLabel() { try { return fmt(new Date().toISOString(), { timeZoneName: "long" }).split(", ").pop(); } catch (e) { return clientTz; } }
 
+  function weekView(slots, onPick) {
+    var byDay = {};
+    slots.forEach(function (s) { var k = dayKey(s.start); (byDay[k] = byDay[k] || []).push(s); });
+    var days = [], now = Date.now();
+    for (var i = 0; i < 7; i++) days.push(dayKey(new Date(now + i * 86400000).toISOString()));
+    Object.keys(byDay).forEach(function (k) { if (days.indexOf(k) < 0) days.push(k); });
+    days.sort();
+    return el("div", { class: "sbk-week" }, days.map(function (k) {
+      var noon = new Date(k + "T12:00:00Z");
+      var list = (byDay[k] || []).map(function (s) {
+        return el("button", { type: "button", class: "sbk-time", onclick: function () { onPick(s); } }, [fmt(s.start, { hour: "numeric", minute: "2-digit" })]);
+      });
+      return el("div", { class: "sbk-col" + (list.length ? "" : " is-empty") }, [
+        el("div", { class: "sbk-colhead" }, [
+          el("span", { class: "sbk-dow", text: new Intl.DateTimeFormat("en-AU", { timeZone: "UTC", weekday: "short" }).format(noon) }),
+          el("span", { class: "sbk-date", text: new Intl.DateTimeFormat("en-AU", { timeZone: "UTC", day: "numeric", month: "short" }).format(noon) }),
+        ]),
+        el("div", { class: "sbk-coltimes" }, list.length ? list : [el("span", { class: "sbk-none", text: "No times" })]),
+      ]);
+    }));
+  }
+  var LONG = { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" };
+
   function Booking(root) {
     var business = root.getAttribute("data-business"), type = root.getAttribute("data-type");
     var state = { info: null, slots: [], day: null, slot: null };
@@ -46,30 +69,10 @@
     }
 
     function showDays() {
-      var byDay = {};
-      state.slots.forEach(function (s) { var k = dayKey(s.start); (byDay[k] = byDay[k] || []).push(s); });
-      // 7 days starting today (in the visitor's time zone), plus any edge day the slots fall on
-      var days = [], now = Date.now();
-      for (var i = 0; i < 7; i++) days.push(dayKey(new Date(now + i * 86400000).toISOString()));
-      Object.keys(byDay).forEach(function (k) { if (days.indexOf(k) < 0) days.push(k); });
-      days.sort();
       if (!state.slots.length) return fail("There are no times available online this week. Please check back soon.");
-      var cols = days.map(function (k) {
-        var noon = new Date(k + "T12:00:00Z").toISOString();
-        var list = (byDay[k] || []).map(function (s) {
-          return el("button", { type: "button", class: "sbk-time", onclick: function () { state.slot = s; showForm(); } }, [fmt(s.start, { hour: "numeric", minute: "2-digit" })]);
-        });
-        return el("div", { class: "sbk-col" + (list.length ? "" : " is-empty") }, [
-          el("div", { class: "sbk-colhead" }, [
-            el("span", { class: "sbk-dow", text: new Intl.DateTimeFormat("en-AU", { timeZone: "UTC", weekday: "short" }).format(new Date(noon)) }),
-            el("span", { class: "sbk-date", text: new Intl.DateTimeFormat("en-AU", { timeZone: "UTC", day: "numeric", month: "short" }).format(new Date(noon)) }),
-          ]),
-          el("div", { class: "sbk-coltimes" }, list.length ? list : [el("span", { class: "sbk-none", text: "No times" })]),
-        ]);
-      });
       render([
         el("div", { class: "sbk-head" }, [el("h3", { text: "Choose a time" }), el("p", { class: "sbk-small", text: "Times shown in " + tzLabel() + "." })]),
-        el("div", { class: "sbk-week" }, cols),
+        weekView(state.slots, function (s) { state.slot = s; showForm(); }),
       ]);
     }
 
@@ -137,38 +140,93 @@
         el("h3", { text: fmt(b.start, { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }) }),
         el("p", { text: "Thank you. A confirmation is on its way to " + email + "." }),
         b.video_link ? el("p", {}, ["Join online: ", el("a", { href: b.video_link, target: "_blank", rel: "noopener", text: b.video_link })]) : el("p", { text: "Selin will send you the video call link before your session." }),
-        el("p", { class: "sbk-small" }, [el("a", { href: "/booking?token=" + encodeURIComponent(b.token), text: "View or cancel this booking" })]),
+        el("p", { class: "sbk-small" }, ["You can reschedule or cancel from your confirmation email, or ", el("a", { href: "/booking?token=" + encodeURIComponent(b.token), text: "here" }), "."]),
       ])]);
       root.scrollIntoView({ behavior: "smooth", block: "start" });
     }
     start();
   }
 
-  function Manage(root) {
+  function Manage(root, notice) {
     root.classList.add("sbk");
-    var token = new URLSearchParams(location.search).get("token");
+    var params = new URLSearchParams(location.search), token = params.get("token"), want = params.get("do");
     function render(nodes) { root.innerHTML = ""; nodes.forEach(function (n) { if (n) root.appendChild(n); }); }
+    function contact() { return el("p", { class: "sbk-small" }, ["Need help? Call ", el("a", { href: "tel:+61466480926", text: "0466 480 926" }), " or email ", el("a", { href: "mailto:hello@selinebeci.com", text: "hello@selinebeci.com" }), "."]); }
     if (!token) return render([el("p", { class: "sbk-error", text: "This link is missing its booking code. Please use the link in your confirmation email." })]);
     render([el("p", { class: "sbk-status", text: "Loading your booking…" })]);
     get({ action: "booking", token: token }).then(function (r) {
-      var b = r.booking, canceled = b.status === "canceled";
-      render([
-        el("span", { class: "label", text: canceled ? "Cancelled" : "Your booking" }),
-        el("h3", { text: (b.appointment_types && b.appointment_types.name) || "Session" }),
-        el("p", { class: "sbk-when", text: fmt(b.starts_at, { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }) }),
-        !canceled && b.video_link ? el("p", {}, ["Join online: ", el("a", { href: b.video_link, target: "_blank", rel: "noopener", text: b.video_link })]) : null,
-        b.can_cancel ? el("button", { type: "button", class: "btn ghost", text: "Cancel this booking", onclick: function (ev) {
-          ev.target.disabled = true;
-          post({ action: "cancel", token: token }).then(function () { Manage(root); }).catch(function (e) { ev.target.disabled = false; root.appendChild(el("p", { class: "sbk-error", text: e.message })); });
-        } }) : (!canceled ? el("p", { class: "sbk-small" }, ["Need to change this booking? Call ", el("a", { href: "tel:+61466480926", text: "0466 480 926" }), " or email ", el("a", { href: "mailto:hello@selinebeci.com", text: "hello@selinebeci.com" }), "."]) : null),
-        canceled ? el("p", {}, [el("a", { class: "btn", href: "/strategy#book", text: "Book a new time" })]) : null,
-      ]);
-    }).catch(function (e) { render([el("p", { class: "sbk-error", text: e.message })]); });
+      var b = r.booking, at = b.appointment_types || {}, biz = b.businesses || {}, canceled = b.status === "canceled";
+      function summary() {
+        return [
+          notice ? el("p", { class: "sbk-ok", role: "status", text: notice }) : null,
+          el("span", { class: "label", text: canceled ? "Cancelled" : "Your booking" }),
+          el("h3", { text: at.name || "Session" }),
+          el("p", { class: "sbk-when", text: fmt(b.starts_at, LONG) }),
+          !canceled && b.video_link ? el("p", {}, ["Join online: ", el("a", { href: b.video_link, target: "_blank", rel: "noopener", text: b.video_link })]) : null,
+        ];
+      }
+      function showMain() {
+        render(summary().concat([
+          b.can_cancel ? el("div", { class: "sbk-actions" }, [
+            el("button", { type: "button", class: "btn", text: "Reschedule", onclick: showReschedule }),
+            el("button", { type: "button", class: "btn ghost", text: "Cancel booking", onclick: showCancel }),
+          ]) : null,
+          !b.can_cancel && !canceled ? el("p", { class: "sbk-small", text: "Bookings can be changed online up to 24 hours before the session." }) : null,
+          canceled ? el("p", {}, [el("a", { class: "btn", href: "/strategy#book", text: "Book a new time" })]) : null,
+          contact(),
+        ]));
+      }
+      function showCancel() {
+        render(summary().concat([
+          el("p", { text: "Are you sure you want to cancel this session?" }),
+          el("div", { class: "sbk-actions" }, [
+            el("button", { type: "button", class: "btn", text: "Yes, cancel it", onclick: function (ev) {
+              ev.target.disabled = true; ev.target.textContent = "Cancelling…";
+              post({ action: "cancel", token: token }).then(function () { Manage(root, "Your booking has been cancelled. A confirmation email is on its way."); })
+                .catch(function (e) { root.appendChild(el("p", { class: "sbk-error", role: "alert", text: e.message })); ev.target.disabled = false; ev.target.textContent = "Yes, cancel it"; });
+            } }),
+            el("button", { type: "button", class: "sbk-link", text: "Keep my booking", onclick: showMain }),
+          ]),
+        ]));
+      }
+      function showReschedule(err) {
+        render([el("p", { class: "sbk-status", text: "Loading available times…" })]);
+        get({ action: "slots", business: biz.slug, type: at.slug, days: 7 }).then(function (sl) {
+          var slots = (sl.slots || []).filter(function (s) { return s.start !== new Date(b.starts_at).toISOString(); });
+          render([
+            typeof err === "string" ? el("p", { class: "sbk-error", role: "alert", text: err }) : null,
+            el("span", { class: "label", text: "Reschedule" }),
+            el("p", { class: "sbk-small", text: "Currently booked: " + fmt(b.starts_at, LONG) }),
+            el("div", { class: "sbk-head" }, [el("h3", { text: "Choose a new time" }), el("p", { class: "sbk-small", text: "Times shown in " + tzLabel() + "." })]),
+            slots.length ? weekView(slots, confirmMove) : el("p", { text: "There are no other times available this week." }),
+            el("div", { class: "sbk-actions" }, [el("button", { type: "button", class: "sbk-link", text: "Keep my current time", onclick: showMain })]),
+          ]);
+        }).catch(function (e) { render([el("p", { class: "sbk-error", text: e.message }), contact()]); });
+      }
+      function confirmMove(s) {
+        render([
+          el("span", { class: "label", text: "Confirm new time" }),
+          el("p", { class: "sbk-small", text: "From: " + fmt(b.starts_at, LONG) }),
+          el("p", { class: "sbk-when", text: "To: " + fmt(s.start, LONG) }),
+          el("div", { class: "sbk-actions" }, [
+            el("button", { type: "button", class: "btn", text: "Confirm new time", onclick: function (ev) {
+              ev.target.disabled = true; ev.target.textContent = "Saving…";
+              post({ action: "reschedule", token: token, start: s.start }).then(function () { Manage(root, "Done. Your session has been moved, and a confirmation email is on its way."); })
+                .catch(function (e) { showReschedule(e.message); });
+            } }),
+            el("button", { type: "button", class: "sbk-link", text: "Choose a different time", onclick: showReschedule }),
+          ]),
+        ]);
+      }
+      if (!notice && b.can_cancel && want === "reschedule") showReschedule();
+      else if (!notice && b.can_cancel && want === "cancel") showCancel();
+      else showMain();
+    }).catch(function (e) { render([el("p", { class: "sbk-error", text: e.message }), contact()]); });
   }
 
   function init() {
     Array.prototype.forEach.call(document.querySelectorAll(".sb-booking"), Booking);
-    Array.prototype.forEach.call(document.querySelectorAll(".sb-manage"), Manage);
+    Array.prototype.forEach.call(document.querySelectorAll(".sb-manage"), function (r) { Manage(r); });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();

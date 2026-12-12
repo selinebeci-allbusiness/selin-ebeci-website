@@ -520,3 +520,4 @@ blockquote.definition cite { font-family: var(--body); font-style: normal; font-
   .sbk-col .sbk-time { flex: 0 0 auto; min-width: 96px; padding: 12px 10px; }
   .sbk-col.is-empty .sbk-coltimes { align-self: center; }
 }
+.sbk-ok { color: #2f5a3a; background: #eaf3ec; padding: 10px 14px; border-radius: 10px 0; font-size: 16px; }
