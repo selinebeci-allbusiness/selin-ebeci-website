@@ -4,7 +4,11 @@
 (function () {
   "use strict";
   var API = "https://tcglzmwtmkylvhrxxosg.supabase.co/functions/v1/booking";
-  var clientTz = (Intl.DateTimeFormat().resolvedOptions().timeZone) || "Australia/Sydney";
+  var TZ_KEY = "sbk_tz";
+  function validTz(z) { try { new Intl.DateTimeFormat("en-AU", { timeZone: z }); return !!z; } catch (e) { return false; } }
+  var savedTz = null; try { savedTz = localStorage.getItem(TZ_KEY); } catch (e) {}
+  var clientTz = (validTz(savedTz) && savedTz) || (Intl.DateTimeFormat().resolvedOptions().timeZone) || "Australia/Sydney";
+  function setTz(z) { if (!validTz(z)) return; clientTz = z; try { localStorage.setItem(TZ_KEY, z); } catch (e) {} }
 
   function el(tag, attrs, kids) {
     var n = document.createElement(tag);
@@ -26,6 +30,34 @@
   function fmt(iso, opts) { return new Intl.DateTimeFormat("en-AU", Object.assign({ timeZone: clientTz }, opts)).format(new Date(iso)); }
   function dayKey(iso) { return new Intl.DateTimeFormat("en-CA", { timeZone: clientTz }).format(new Date(iso)); }
   function tzLabel() { try { return fmt(new Date().toISOString(), { timeZoneName: "long" }).split(", ").pop(); } catch (e) { return clientTz; } }
+  function tzOffset(z) { try { return new Intl.DateTimeFormat("en-AU", { timeZone: z, timeZoneName: "shortOffset" }).formatToParts(new Date()).filter(function (p) { return p.type === "timeZoneName"; })[0].value; } catch (e) { return ""; } }
+  var TZ_FALLBACK = ["Australia/Sydney","Australia/Melbourne","Australia/Brisbane","Australia/Adelaide","Australia/Darwin","Australia/Perth","Australia/Hobart","Pacific/Auckland","Asia/Singapore","Asia/Tokyo","Asia/Dubai","Europe/London","Europe/Paris","Europe/Istanbul","America/New_York","America/Chicago","America/Denver","America/Los_Angeles","UTC"];
+  function allZones() { try { var z = Intl.supportedValuesOf("timeZone"); return z && z.length ? z : TZ_FALLBACK; } catch (e) { return TZ_FALLBACK; } }
+  // "Times shown in <zone>" where the zone is a link that opens a time zone picker.
+  function tzLine(onChange) {
+    var wrap = el("p", { class: "sbk-small sbk-tzline" });
+    function closed() {
+      wrap.innerHTML = "";
+      wrap.appendChild(document.createTextNode("Times shown in "));
+      wrap.appendChild(el("button", { type: "button", class: "sbk-tzlink", "aria-label": "Change time zone, currently " + tzLabel(), text: tzLabel() + " (" + clientTz.replace(/_/g, " ") + ")", onclick: open }));
+      wrap.appendChild(document.createTextNode("."));
+    }
+    function open() {
+      wrap.innerHTML = "";
+      var zones = allZones();
+      if (zones.indexOf(clientTz) < 0) zones = [clientTz].concat(zones);
+      var sel = el("select", { id: "sbk-tz", class: "sbk-tzselect" }, zones.map(function (z) {
+        return el("option", { value: z, selected: z === clientTz, text: z.replace(/_/g, " ") + (tzOffset(z) ? " (" + tzOffset(z) + ")" : "") });
+      }));
+      wrap.appendChild(el("label", { for: "sbk-tz", text: "Your time zone " }));
+      wrap.appendChild(sel);
+      wrap.appendChild(el("button", { type: "button", class: "sbk-link", text: "Done", onclick: function () { var z = sel.value; if (z !== clientTz) { setTz(z); onChange(); } else closed(); } }));
+      sel.addEventListener("change", function () { setTz(sel.value); onChange(); });
+      sel.focus();
+    }
+    closed();
+    return wrap;
+  }
 
   function weekView(slots, onPick) {
     var byDay = {};
@@ -71,7 +103,7 @@
     function showDays() {
       if (!state.slots.length) return fail("There are no times available online this week. Please check back soon.");
       render([
-        el("div", { class: "sbk-head" }, [el("h3", { text: "Choose a time" }), el("p", { class: "sbk-small", text: "Times shown in " + tzLabel() + "." })]),
+        el("div", { class: "sbk-head" }, [el("h3", { text: "Choose a time" }), tzLine(showDays)]),
         weekView(state.slots, function (s) { state.slot = s; showForm(); }),
       ]);
     }
@@ -156,6 +188,7 @@
     render([el("p", { class: "sbk-status", text: "Loading your booking…" })]);
     get({ action: "booking", token: token }).then(function (r) {
       var b = r.booking, at = b.appointment_types || {}, biz = b.businesses || {}, canceled = b.status === "canceled";
+      if (!savedTz && validTz(b.client_timezone)) clientTz = b.client_timezone;
       function summary() {
         return [
           notice ? el("p", { class: "sbk-ok", role: "status", text: notice }) : null,
@@ -197,7 +230,7 @@
             typeof err === "string" ? el("p", { class: "sbk-error", role: "alert", text: err }) : null,
             el("span", { class: "label", text: "Reschedule" }),
             el("p", { class: "sbk-small", text: "Currently booked: " + fmt(b.starts_at, LONG) }),
-            el("div", { class: "sbk-head" }, [el("h3", { text: "Choose a new time" }), el("p", { class: "sbk-small", text: "Times shown in " + tzLabel() + "." })]),
+            el("div", { class: "sbk-head" }, [el("h3", { text: "Choose a new time" }), tzLine(function () { showReschedule(); })]),
             slots.length ? weekView(slots, confirmMove) : el("p", { text: "There are no other times available this week." }),
             el("div", { class: "sbk-actions" }, [el("button", { type: "button", class: "sbk-link", text: "Keep my current time", onclick: showMain })]),
           ]);
@@ -211,7 +244,7 @@
           el("div", { class: "sbk-actions" }, [
             el("button", { type: "button", class: "btn", text: "Confirm new time", onclick: function (ev) {
               ev.target.disabled = true; ev.target.textContent = "Saving…";
-              post({ action: "reschedule", token: token, start: s.start }).then(function () { Manage(root, "Done. Your session has been moved, and a confirmation email is on its way."); })
+              post({ action: "reschedule", token: token, start: s.start, timezone: clientTz }).then(function () { Manage(root, "Done. Your session has been moved, and a confirmation email is on its way."); })
                 .catch(function (e) { showReschedule(e.message); });
             } }),
             el("button", { type: "button", class: "sbk-link", text: "Choose a different time", onclick: showReschedule }),
