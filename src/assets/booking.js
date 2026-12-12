@@ -40,7 +40,7 @@
 
     function start() {
       loading();
-      Promise.all([get({ action: "type", business: business, type: type }), get({ action: "slots", business: business, type: type, days: 31 })])
+      Promise.all([get({ action: "type", business: business, type: type }), get({ action: "slots", business: business, type: type, days: 7 })])
         .then(function (res) { state.info = res[0]; state.slots = res[1].slots || []; showDays(); })
         .catch(function (e) { fail("Sorry, the calendar couldn't load (" + e.message + ")."); });
     }
@@ -48,23 +48,28 @@
     function showDays() {
       var byDay = {};
       state.slots.forEach(function (s) { var k = dayKey(s.start); (byDay[k] = byDay[k] || []).push(s); });
-      var days = Object.keys(byDay).sort();
-      if (!days.length) return fail("There are no times available online right now. Please check back soon.");
-      if (!state.day || !byDay[state.day]) state.day = days[0];
-      var dayBtns = days.map(function (k) {
-        var first = byDay[k][0].start;
-        return el("button", { type: "button", class: "sbk-day" + (k === state.day ? " is-on" : ""), "aria-pressed": k === state.day ? "true" : "false",
-          onclick: function () { state.day = k; showDays(); } },
-          [el("span", { class: "sbk-dow", text: fmt(first, { weekday: "short" }) }), el("span", { class: "sbk-date", text: fmt(first, { day: "numeric", month: "short" }) })]);
-      });
-      var times = byDay[state.day].map(function (s) {
-        return el("button", { type: "button", class: "sbk-time", onclick: function () { state.slot = s; showForm(); } }, [fmt(s.start, { hour: "numeric", minute: "2-digit" })]);
+      // 7 days starting today (in the visitor's time zone), plus any edge day the slots fall on
+      var days = [], now = Date.now();
+      for (var i = 0; i < 7; i++) days.push(dayKey(new Date(now + i * 86400000).toISOString()));
+      Object.keys(byDay).forEach(function (k) { if (days.indexOf(k) < 0) days.push(k); });
+      days.sort();
+      if (!state.slots.length) return fail("There are no times available online this week. Please check back soon.");
+      var cols = days.map(function (k) {
+        var noon = new Date(k + "T12:00:00Z").toISOString();
+        var list = (byDay[k] || []).map(function (s) {
+          return el("button", { type: "button", class: "sbk-time", onclick: function () { state.slot = s; showForm(); } }, [fmt(s.start, { hour: "numeric", minute: "2-digit" })]);
+        });
+        return el("div", { class: "sbk-col" + (list.length ? "" : " is-empty") }, [
+          el("div", { class: "sbk-colhead" }, [
+            el("span", { class: "sbk-dow", text: new Intl.DateTimeFormat("en-AU", { timeZone: "UTC", weekday: "short" }).format(new Date(noon)) }),
+            el("span", { class: "sbk-date", text: new Intl.DateTimeFormat("en-AU", { timeZone: "UTC", day: "numeric", month: "short" }).format(new Date(noon)) }),
+          ]),
+          el("div", { class: "sbk-coltimes" }, list.length ? list : [el("span", { class: "sbk-none", text: "No times" })]),
+        ]);
       });
       render([
-        el("div", { class: "sbk-head" }, [el("h3", { text: "1. Choose a day" }), el("p", { class: "sbk-small", text: "Times shown in " + tzLabel() + "." })]),
-        el("div", { class: "sbk-days", role: "group", "aria-label": "Available days" }, dayBtns),
-        el("h3", { text: "2. Choose a time on " + fmt(byDay[state.day][0].start, { weekday: "long", day: "numeric", month: "long" }) }),
-        el("div", { class: "sbk-times" }, times),
+        el("div", { class: "sbk-head" }, [el("h3", { text: "Choose a time" }), el("p", { class: "sbk-small", text: "Times shown in " + tzLabel() + "." })]),
+        el("div", { class: "sbk-week" }, cols),
       ]);
     }
 
