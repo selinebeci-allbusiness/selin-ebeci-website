@@ -13,6 +13,7 @@ from datetime import date
 from pathlib import Path
 
 CSS_VER = hashlib.md5((Path(__file__).parent / "src/assets/styles.css").read_bytes()).hexdigest()[:8]
+JS_VER = hashlib.md5((Path(__file__).parent / "src/assets/booking.js").read_bytes()).hexdigest()[:8]
 
 ROOT = Path(__file__).parent
 SRC, OUT = ROOT / "src", ROOT / "site"
@@ -194,7 +195,7 @@ def main():
         raw = f.read_text()
         m = re.match(r"\s*<!--\s*(\{.*?\})\s*-->\s*", raw, re.S)
         meta = json.loads(m.group(1)); body = fill(raw[m.end():])
-        html = layout(meta, body)
+        html = layout(meta, body).replace('src="/assets/booking.js"', f'src="/assets/booking.js?v={JS_VER}"')
         if PREVIEW:
             html = relative_links(html, meta["path"])
         dest = OUT / meta["path"].strip("/") / "index.html" if meta["path"] != "/" else OUT / "index.html"
