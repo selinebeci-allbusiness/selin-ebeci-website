@@ -115,6 +115,11 @@
     });
     layout.hidden = false;
     choose(current, false);
+    // Opened from an option's link in the email: bring that option into view.
+    if (pre && current === pre) {
+      var item = form.querySelector('.ns-item[data-slug="' + pre + '"]');
+      if (item) setTimeout(function () { item.scrollIntoView({ behavior: "smooth", block: narrow.matches ? "start" : "center" }); }, 150);
+    }
   }
 
   if (!token) { fail("This page opens from the link in your email. Please use the link Selin sent you."); return; }
