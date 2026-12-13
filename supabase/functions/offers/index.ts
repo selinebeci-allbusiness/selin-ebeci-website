@@ -4,7 +4,11 @@
 //   POST {action:"resend_offers", booking_id}                      (admin) -> sends the offers email again
 //   GET  ?action=offer&t=<token>                                    -> client's first name, options, current choice
 //   POST {action:"choose", t, choice}                               -> saves the client's choice
+//   POST {action:"checkout", t, choice}                             -> Stripe Checkout link for the chosen option
+//   POST {action:"confirm", t, session_id}                          -> after Stripe: record the payment and add the sessions
+//   GET  ?action=reconcile                                          -> (cron) records any paid checkouts that never came back to the page
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { PLANS, stripe, stripeReady, createCheckout, capSubscription } from "./pay.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const sb = createClient(URL_, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -143,18 +147,89 @@ async function handleAttendance(bookingId: string, attended: boolean) {
 
 async function handleGetOffer(token: string) {
   if (!UUID.test(token)) return json({ error: "This link isn't valid." }, 404);
-  const { data: o } = await sb.from("client_offers").select("choice,clients(first_name)").eq("token", token).maybeSingle();
+  const { data: o } = await sb.from("client_offers").select("choice,paid_at,clients(first_name)").eq("token", token).maybeSingle();
   if (!o) return json({ error: "This link isn't valid." }, 404);
-  return json({ first_name: (o.clients as any)?.first_name ?? "", choice: o.choice, options: await activeOptions() });
+  const options = (await activeOptions()).map((x: any) => ({ ...x, payment: PLANS[x.slug]?.summary ?? x.price_label }));
+  return json({ first_name: (o.clients as any)?.first_name ?? "", choice: o.choice, paid: !!o.paid_at, can_pay: stripeReady(), options });
 }
 
 async function handleChoose(token: string, choice: string) {
   if (!UUID.test(token)) return json({ error: "This link isn't valid." }, 404);
   const { data: opt } = await sb.from("offer_options").select("slug").eq("slug", choice).eq("is_active", true).maybeSingle();
   if (!opt) return json({ error: "Unknown option" }, 400);
-  const { data, error } = await sb.from("client_offers").update({ choice, chosen_at: new Date().toISOString() }).eq("token", token).select("choice").maybeSingle();
+  const { data, error } = await sb.from("client_offers").update({ choice, chosen_at: new Date().toISOString() }).eq("token", token).is("paid_at", null).select("choice").maybeSingle();
   if (error || !data) return json({ error: "This link isn't valid." }, 404);
   return json({ ok: true, choice: data.choice });
+}
+
+async function handleCheckout(token: string, choice: string) {
+  if (!UUID.test(token)) return json({ error: "This link isn't valid." }, 404);
+  if (!PLANS[choice]) return json({ error: "Please choose an option first." }, 400);
+  if (!stripeReady()) return json({ error: "Online payment isn't switched on yet. Please contact hello@selinebeci.com to book." }, 503);
+  const { data: o } = await sb.from("client_offers").select("id,paid_at,clients(email,stripe_customer_id)").eq("token", token).maybeSingle();
+  if (!o) return json({ error: "This link isn't valid." }, 404);
+  if (o.paid_at) return json({ error: "You've already booked and paid. Selin will be in touch." }, 409);
+  await sb.from("client_offers").update({ choice, chosen_at: new Date().toISOString() }).eq("id", o.id);
+  const c: any = o.clients;
+  const { data: biz } = await sb.from("businesses").select("website").eq("slug", OFFER_BUSINESS).single();
+  const s = await createCheckout({ offerId: o.id, token, choice, email: c?.email ?? undefined, customer: c?.stripe_customer_id ?? undefined, site: biz?.website ?? "https://www.selinebeci.com" });
+  return json({ url: s.url });
+}
+
+// Records a completed Stripe checkout once: payment, sessions on the client's account, offer marked paid,
+// payment plan capped at its number of payments, and an alert email to Selin.
+async function finalize(session: any) {
+  const offerId = session?.metadata?.offer_id, choice = session?.metadata?.choice;
+  const plan = PLANS[choice];
+  if (!offerId || !plan || session.status !== "complete" || !["paid", "no_payment_required"].includes(session.payment_status)) return { done: false };
+  const { data: offer } = await sb.from("client_offers").select("id,client_id,paid_at,clients(first_name,last_name,email,stripe_customer_id)").eq("id", offerId).maybeSingle();
+  if (!offer) return { done: false };
+  const { data: pay, error } = await sb.from("payments").insert({
+    client_id: offer.client_id, amount_cents: session.amount_total ?? plan.amount, currency: "AUD", status: "succeeded", method: "stripe",
+    stripe_checkout_session_id: session.id, stripe_payment_intent_id: typeof session.payment_intent === "string" ? session.payment_intent : null,
+  }).select("id").single();
+  if (error) {
+    if (error.code === "23505") return { done: true, already: true }; // this checkout was recorded before
+    throw new Error("Couldn't record payment: " + error.message);
+  }
+  const { data: credit } = await sb.from("client_credits").insert({ client_id: offer.client_id, sessions_total: plan.sessions }).select("id").single();
+  if (credit) await sb.from("payments").update({ client_credit_id: credit.id }).eq("id", pay.id);
+  const sub = typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
+  await sb.from("client_offers").update({ choice, chosen_at: new Date().toISOString(), paid_at: new Date().toISOString(), payment_id: pay.id, stripe_subscription_id: sub ?? null }).eq("id", offer.id);
+  const c: any = offer.clients;
+  if (session.customer && !c?.stripe_customer_id) await sb.from("clients").update({ stripe_customer_id: session.customer }).eq("id", offer.client_id);
+  let capNote = "";
+  if (sub && plan.every) {
+    try { await capSubscription(sub, plan.every.weeks, plan.every.payments); capNote = ` Stops automatically after ${plan.every.payments} payments.`; }
+    catch (e) { capNote = ` IMPORTANT: couldn't set the end date (${String(e)}). Please set it in Stripe so it stops after ${plan.every.payments} payments.`; }
+  }
+  try {
+    const { data: biz } = await sb.from("businesses").select("*").eq("slug", OFFER_BUSINESS).single();
+    const to = (biz?.brand?.admin_email as string) || biz?.email;
+    if (to) await sendEmail(to, `Paid: ${c?.first_name ?? ""} ${c?.last_name ?? ""}, ${plan.name}`.trim(),
+      `<p style="font-family:Arial,sans-serif;font-size:15px">${esc(`${c?.first_name ?? ""} ${c?.last_name ?? ""}`.trim())} (${esc(c?.email ?? "")}) booked and paid for <strong>${esc(plan.name)}</strong>: ${esc(plan.summary)}.${esc(capNote)}<br>${plan.sessions} session${plan.sessions > 1 ? "s" : ""} added to their account.</p>`, biz);
+  } catch (_) { /* the payment is recorded either way */ }
+  return { done: true };
+}
+
+async function handleConfirm(token: string, sessionId: string) {
+  if (!UUID.test(token) || !/^cs_[A-Za-z0-9_]+$/.test(sessionId)) return json({ error: "This link isn't valid." }, 404);
+  if (!stripeReady()) return json({ error: "Payment isn't set up." }, 503);
+  const { data: o } = await sb.from("client_offers").select("id").eq("token", token).maybeSingle();
+  if (!o) return json({ error: "This link isn't valid." }, 404);
+  const session = await stripe("GET", `checkout/sessions/${sessionId}`);
+  if (session.client_reference_id !== o.id) return json({ error: "This payment doesn't match this page." }, 400);
+  const r = await finalize(session);
+  return json({ paid: r.done });
+}
+
+async function handleReconcile() {
+  if (!stripeReady()) return json({ skipped: true });
+  const since = Math.floor(Date.now() / 1000) - 3 * 86400;
+  const list = await stripe("GET", "checkout/sessions", { status: "complete", limit: 100, created: { gte: since } });
+  let recorded = 0;
+  for (const s of list.data ?? []) if (s.metadata?.offer_id) { const r = await finalize(s); if (r.done && !(r as any).already) recorded++; }
+  return json({ checked: (list.data ?? []).length, recorded });
 }
 
 Deno.serve(async (req) => {
@@ -163,11 +238,14 @@ Deno.serve(async (req) => {
     const url = new URL(req.url);
     if (req.method === "GET") {
       if (url.searchParams.get("action") === "offer") return handleGetOffer(url.searchParams.get("t") ?? "");
+      if (url.searchParams.get("action") === "reconcile") return handleReconcile();
       return json({ error: "Unknown action" }, 400);
     }
     if (req.method === "POST") {
       const body = await req.json();
       if (body.action === "choose") return handleChoose(String(body.t ?? ""), String(body.choice ?? ""));
+      if (body.action === "checkout") return handleCheckout(String(body.t ?? ""), String(body.choice ?? ""));
+      if (body.action === "confirm") return handleConfirm(String(body.t ?? ""), String(body.session_id ?? ""));
       if (body.action === "attendance" || body.action === "resend_offers") {
         if (!(await isAdmin(req))) return json({ error: "Please sign in again." }, 401);
         const id = String(body.booking_id ?? "");
