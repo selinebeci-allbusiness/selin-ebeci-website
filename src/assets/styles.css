@@ -541,3 +541,5 @@ blockquote.definition cite { font-family: var(--body); font-style: normal; font-
 .sbk-invalid { background: #f6eeef; border-left: 4px solid var(--dark-ceramic-purple); padding: 10px 12px; border-radius: 0 8px 8px 0; }
 .sbk-invalid select, .sbk-invalid input { border-color: var(--dark-ceramic-purple); }
 .sbk-fieldmsg { margin: 4px 0 0; font-size: 14px; color: var(--dark-ceramic-purple); font-weight: 600; }
+.sbk-blocked { background: #f3eef0; border: 1px solid var(--light-ceramic-purple); border-radius: 18px 0; padding: 28px 26px; }
+.sbk-blocked .label { color: var(--dark-ceramic-purple); font-size: 15px; margin-bottom: .8rem; }
