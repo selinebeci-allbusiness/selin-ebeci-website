@@ -545,3 +545,25 @@ blockquote.definition cite { font-family: var(--body); font-style: normal; font-
 .sbk-blocked .label { color: var(--dark-ceramic-purple); font-size: 15px; margin-bottom: .8rem; }
 .sbk-blocked-sub { font-size: 24px; margin: 0 0 14px; color: var(--dark-purple-vein); }
 .sbk-blocked p { margin: 0 0 12px; }
+
+/* Next steps (hidden offers page linked from the post-session email) */
+.ns { background: var(--paper); }
+.ns .label { color: var(--dark-ceramic-purple); }
+.ns-title { font-size: clamp(2.2rem, 4.6vw, 3.6rem); }
+.ns-form { margin-top: 34px; display: grid; gap: 22px; }
+.ns-group { margin: 0; padding: 24px 26px; background: #fff; border: 1px solid rgba(77,73,83,.1); border-radius: var(--leaf); }
+.ns-legend { padding: 0; display: flex; flex-direction: column; gap: 2px; float: left; width: 100%; margin-bottom: 6px; }
+.ns-num { text-transform: uppercase; letter-spacing: .14em; font-weight: 800; font-size: 12.5px; color: var(--eucalyptus); }
+.ns-name { font-family: var(--heading); font-weight: 300; font-size: clamp(1.4rem, 2.2vw, 1.75rem); line-height: 1.2; }
+.ns-sub { clear: both; margin: 0 0 12px; font-size: 16px; }
+.ns-item { border-radius: var(--leaf); transition: background .2s; }
+.ns-item.on { background: #EAEEE8; }
+.ns-radio { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; cursor: pointer; font-weight: 600; font-size: 16.5px; line-height: 1.45; }
+.ns-radio input { margin: 3px 0 0; width: 18px; height: 18px; accent-color: var(--dark-ceramic-purple); flex: none; }
+.ns-desc { padding: 0 14px 14px 42px; font-size: 16px; line-height: 1.65; }
+.ns-desc p:last-child { margin-bottom: 0; }
+.ns-soon { font-style: italic; opacity: .7; }
+.ns-price { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid rgba(77,73,83,.1); font-weight: 800; font-size: 15.5px; color: var(--dark-ceramic-purple); }
+.ns-status { position: sticky; bottom: 0; margin: 22px 0 0; padding: 12px 0; min-height: 1.7em; font-size: 15.5px; font-weight: 600; color: var(--dark-ceramic-purple); background: var(--paper); }
+.ns-status:empty { padding: 0; }
+.ns-error { margin-top: 22px; padding: 18px 22px; background: rgba(114,89,92,.08); border: 1px solid rgba(114,89,92,.35); border-radius: var(--leaf); }
