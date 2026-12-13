@@ -556,7 +556,7 @@ blockquote.definition cite { font-family: var(--body); font-style: normal; font-
 .ns-group { margin: 0; padding: 24px 26px; background: #fff; border: 1px solid rgba(77,73,83,.1); border-radius: var(--leaf); }
 .ns-legend { padding: 0; float: left; width: 100%; margin-bottom: 8px; font-family: var(--body); text-transform: uppercase; letter-spacing: .14em; font-weight: 800; font-size: clamp(14px, 1.4vw, 16px); line-height: 1.45; color: var(--dark-ceramic-purple); }
 .ns-sub { clear: both; margin: 0 0 12px; font-size: 16px; }
-.ns-item { border-radius: var(--leaf); transition: background .2s; }
+.ns-item { border-radius: var(--leaf); transition: background .2s; scroll-margin-top: 110px; }
 .ns-item.on { background: #EAEEE8; }
 .ns-radio { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; cursor: pointer; font-weight: 600; font-size: 16.5px; line-height: 1.45; }
 .ns-radio input { margin: 3px 0 0; width: 18px; height: 18px; accent-color: var(--dark-ceramic-purple); flex: none; }
