@@ -50,7 +50,10 @@
     if (o) done.appendChild(el("p", "ns-done-what", o.label.replace(/^Book (the |a )?/, "") + ". " + (o.payment || "")));
     var code = data.book_url ? (new URL(data.book_url).searchParams.get("c") || "") : "";
     if (code && window.SbSessions) {
-      done.appendChild(el("p", null, "Your payment went through. Book your sessions below, online or in person in Byron Bay. We've also emailed you a link to this timetable so you can come back any time."));
+      // Paid: a compact thank-you, then the timetable as high up the page as possible.
+      document.querySelector(".ns").classList.add("ns-paid");
+      document.querySelector(".ns-head").hidden = true;
+      done.appendChild(el("p", "ns-done-note", "Your payment went through. Book your sessions below, online or in person in Byron Bay. We've also emailed you a link to this timetable so you can come back any time."));
       done.hidden = false;
       var box = el("div", "ns-sessions");
       done.parentNode.insertBefore(box, done.nextSibling);
