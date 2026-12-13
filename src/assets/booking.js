@@ -1,6 +1,8 @@
 /* Selin Ebeci booking widget. Talks to the Supabase "booking" function.
    Usage: <div class="sb-booking" data-business="selin-ebeci" data-type="strategy"></div>
-          <div class="sb-manage"></div>  (on /booking, reads ?token=) */
+          <div class="sb-manage"></div>  (on /booking, reads ?token=)
+          <div class="sb-booking" data-business="selin-ebeci" data-type="session-online" data-credit="CODE"></div>
+            (package sessions: no contact form, books from the client's package; fires "sbk:booked" on the element) */
 (function () {
   "use strict";
   var API = "https://tcglzmwtmkylvhrxxosg.supabase.co/functions/v1/booking";
@@ -107,7 +109,7 @@
   var LONG = { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" };
 
   function Booking(root) {
-    var business = root.getAttribute("data-business"), type = root.getAttribute("data-type");
+    var business = root.getAttribute("data-business"), type = root.getAttribute("data-type"), credit = root.getAttribute("data-credit");
     var state = { info: null, slots: [], day: null, slot: null };
     root.classList.add("sbk");
     function render(nodes) { root.innerHTML = ""; nodes.forEach(function (n) { if (n) root.appendChild(n); }); }
@@ -125,7 +127,7 @@
     }
 
     function showDays() {
-      if (!state.slots.length) return fail("There are no times available online this week. Please check back soon.");
+      if (!state.slots.length) return fail(credit ? "There are no times available for this kind of session in the next 7 days. Please check back soon." : "There are no times available online this week. Please check back soon.");
       render([
         el("div", { class: "sbk-head" }, [el("h3", { text: "Choose a time" }), tzLine(showDays)]),
         weekView(state.slots, function (s) { state.slot = s; showForm(); }),
@@ -162,6 +164,7 @@
     }
 
     function showForm(errMsg) {
+      if (credit) return showCreditConfirm(errMsg);
       var s = state.slot, info = state.info;
       var form = el("form", { class: "sbk-form", novalidate: false, onsubmit: submit }, [
         el("div", { class: "sbk-row" }, [
@@ -192,6 +195,46 @@
         form,
       ]);
       root.querySelector("#sbk-first").focus();
+    }
+
+    // Package session: the client is already known from their private link, so just confirm the time.
+    function showCreditConfirm(errMsg) {
+      var s = state.slot, info = state.info;
+      var form = el("form", { class: "sbk-form", onsubmit: submitCredit }, [
+        errMsg ? el("p", { class: "sbk-error", role: "alert", text: errMsg }) : null,
+        el("div", { class: "sbk-actions" }, [
+          el("button", { type: "submit", class: "btn", text: "Confirm booking" }),
+          el("button", { type: "button", class: "sbk-link", text: "Choose a different time", onclick: showDays }),
+        ]),
+      ]);
+      render([
+        el("div", { class: "sbk-chosen" }, [
+          el("span", { class: "label", text: "Your session" }),
+          el("p", { class: "sbk-when", text: fmt(s.start, { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }) }),
+          el("p", { class: "sbk-small", text: info.type.name + " · " + info.type.duration_minutes + " minutes · from your package" }),
+        ]),
+        form,
+      ]);
+      form.querySelector("button[type=submit]").focus();
+    }
+    function submitCredit(ev) {
+      ev.preventDefault();
+      var form = ev.target, btn = form.querySelector("button[type=submit]");
+      btn.disabled = true; btn.textContent = "Booking…";
+      post({ action: "book", business: business, type: type, start: state.slot.start, timezone: clientTz, credit: credit })
+        .then(function (r) {
+          render([el("div", { class: "sbk-done", role: "status" }, [
+            el("span", { class: "label", text: "You're booked" }),
+            el("h3", { text: fmt(r.booking.start, { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }) }),
+            el("p", { text: "Thank you. Your confirmation email and calendar invite are on their way." }),
+            r.booking.video_link ? el("p", {}, ["Join online: ", el("a", { href: r.booking.video_link, target: "_blank", rel: "noopener", text: r.booking.video_link })]) : null,
+          ])]);
+          root.dispatchEvent(new CustomEvent("sbk:booked", { bubbles: true, detail: r }));
+        })
+        .catch(function (e) {
+          if (/taken/i.test(e.message)) { state.slots = state.slots.filter(function (x) { return x.start !== state.slot.start; }); fail2(e.message); }
+          else showCreditConfirm(e.message);
+        });
     }
 
     function submit(ev) {
@@ -325,6 +368,7 @@
     }).catch(function (e) { render([el("p", { class: "sbk-error", text: e.message }), contact()]); });
   }
 
+  window.SbBooking = Booking; // lets a page start a calendar later (e.g. after choosing online or in person)
   function init() {
     Array.prototype.forEach.call(document.querySelectorAll(".sb-booking"), Booking);
     Array.prototype.forEach.call(document.querySelectorAll(".sb-manage"), function (r) { Manage(r); });
