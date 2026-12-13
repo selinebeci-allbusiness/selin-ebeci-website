@@ -45,7 +45,7 @@
     groups.forEach(function (n) {
       var list = byNum[n], o = list[0];
       var fs = el("fieldset", "ns-group");
-      var lg = el("legend", "ns-legend"); lg.appendChild(el("span", "ns-num", "Option " + n)); lg.appendChild(el("span", "ns-name", o.option_title)); fs.appendChild(lg);
+      fs.appendChild(el("legend", "ns-legend", "Option " + n + ": " + o.option_title));
       if (o.option_subtitle) fs.appendChild(el("p", "ns-sub", o.option_subtitle));
       list.forEach(function (x) {
         var item = el("div", "ns-item"); item.setAttribute("data-slug", x.slug);
