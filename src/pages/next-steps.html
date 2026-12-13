@@ -46,7 +46,13 @@
     done.appendChild(el("p", "ns-done-label", "You're booked in"));
     done.appendChild(el("h2", null, "Thank you" + (data.first_name ? ", " + data.first_name : "") + "!"));
     if (o) done.appendChild(el("p", "ns-done-what", o.label.replace(/^Book (the |a )?/, "") + ". " + (o.payment || "")));
-    done.appendChild(el("p", null, "Your payment went through and a receipt is on its way to your inbox. Selin will be in touch shortly to arrange your sessions."));
+    if (data.book_url) {
+      done.appendChild(el("p", null, "Your payment went through. You can now book your sessions, online or in person in Byron Bay. We've also emailed you this link so you can come back any time."));
+      var a = el("a", "btn ns-book", "Book your sessions"); a.href = data.book_url;
+      done.appendChild(a);
+    } else {
+      done.appendChild(el("p", null, "Your payment went through and a receipt is on its way to your inbox. Selin will be in touch shortly to arrange your sessions."));
+    }
     done.hidden = false;
   }
 
@@ -131,7 +137,7 @@
     if (paidSession) {
       status.textContent = "Confirming your payment…";
       return post({ action: "confirm", session_id: paidSession }).then(function (r) {
-        if (r.paid || d.paid) { current = d.choice || current; showDone(); history.replaceState(null, "", location.pathname + "?t=" + token); }
+        if (r.paid || d.paid) { current = d.choice || current; if (r.book_url) data.book_url = r.book_url; showDone(); history.replaceState(null, "", location.pathname + "?t=" + token); }
         else { build(); status.textContent = r.error || "We couldn't confirm your payment yet. If you were charged, Selin will see it and be in touch."; }
       });
     }

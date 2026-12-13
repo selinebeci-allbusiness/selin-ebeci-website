@@ -14,6 +14,7 @@ const URL_ = Deno.env.get("SUPABASE_URL")!;
 const sb = createClient(URL_, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const RESEND_KEY = Deno.env.get("RESEND_API_KEY");
 const OFFER_BUSINESS = "selin-ebeci";
+const SITE = "https://www.selinebeci.com";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -147,10 +148,11 @@ async function handleAttendance(bookingId: string, attended: boolean) {
 
 async function handleGetOffer(token: string) {
   if (!UUID.test(token)) return json({ error: "This link isn't valid." }, 404);
-  const { data: o } = await sb.from("client_offers").select("choice,paid_at,clients(first_name)").eq("token", token).maybeSingle();
+  const { data: o } = await sb.from("client_offers").select("id,choice,paid_at,clients(first_name)").eq("token", token).maybeSingle();
   if (!o) return json({ error: "This link isn't valid." }, 404);
+  const book_url = o.paid_at ? await bookUrl(o.id) : null;
   const options = (await activeOptions()).map((x: any) => ({ ...x, payment: PLANS[x.slug]?.summary ?? x.price_label }));
-  return json({ first_name: (o.clients as any)?.first_name ?? "", choice: o.choice, paid: !!o.paid_at, can_pay: stripeReady(), options });
+  return json({ first_name: (o.clients as any)?.first_name ?? "", choice: o.choice, paid: !!o.paid_at, book_url, can_pay: stripeReady(), options });
 }
 
 async function handleChoose(token: string, choice: string) {
@@ -192,7 +194,8 @@ async function finalize(session: any) {
     if (error.code === "23505") return { done: true, already: true }; // this checkout was recorded before
     throw new Error("Couldn't record payment: " + error.message);
   }
-  const { data: credit } = await sb.from("client_credits").insert({ client_id: offer.client_id, sessions_total: plan.sessions }).select("id").single();
+  const code = crypto.randomUUID();
+  const { data: credit } = await sb.from("client_credits").insert({ client_id: offer.client_id, sessions_total: plan.sessions, code }).select("id").single();
   if (credit) await sb.from("payments").update({ client_credit_id: credit.id }).eq("id", pay.id);
   const sub = typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
   await sb.from("client_offers").update({ choice, chosen_at: new Date().toISOString(), paid_at: new Date().toISOString(), payment_id: pay.id, stripe_subscription_id: sub ?? null }).eq("id", offer.id);
@@ -203,13 +206,33 @@ async function finalize(session: any) {
     try { await capSubscription(sub, plan.every.weeks, plan.every.payments); capNote = ` Stops automatically after ${plan.every.payments} payments.`; }
     catch (e) { capNote = ` IMPORTANT: couldn't set the end date (${String(e)}). Please set it in Stripe so it stops after ${plan.every.payments} payments.`; }
   }
+  const { data: biz } = await sb.from("businesses").select("*").eq("slug", OFFER_BUSINESS).single();
+  // The client's "payment received" email, with their private link to book their sessions.
+  if (credit && c?.email) {
+    try { await sendEmail(c.email, `${c.first_name ? c.first_name + ", " : ""}your sessions are ready to book ✨`, paidEmail(biz, c.first_name ?? "", plan, `${SITE}/book-sessions?c=${code}`), biz); }
+    catch (e) { console.error("paid email", e); }
+  }
   try {
-    const { data: biz } = await sb.from("businesses").select("*").eq("slug", OFFER_BUSINESS).single();
     const to = (biz?.brand?.admin_email as string) || biz?.email;
     if (to) await sendEmail(to, `Paid: ${c?.first_name ?? ""} ${c?.last_name ?? ""}, ${plan.name}`.trim(),
       `<p style="font-family:Arial,sans-serif;font-size:15px">${esc(`${c?.first_name ?? ""} ${c?.last_name ?? ""}`.trim())} (${esc(c?.email ?? "")}) booked and paid for <strong>${esc(plan.name)}</strong>: ${esc(plan.summary)}.${esc(capNote)}<br>${plan.sessions} session${plan.sessions > 1 ? "s" : ""} added to their account.</p>`, biz);
   } catch (_) { /* the payment is recorded either way */ }
   return { done: true };
+}
+
+function paidEmail(biz: any, first: string, plan: any, url: string) {
+  const btn = (biz?.brand?.button as string) ?? "#504D42";
+  const n = plan.sessions;
+  return emailShell(biz, `<p style="margin:0 0 10px">Hello beautiful soul,</p>
+<p style="margin:0 0 10px">Thank you${first ? ", " + esc(first) : ""}! Your payment for <strong>${esc(plan.name)}</strong> has gone through (${esc(plan.summary)}). I'm so excited to begin this journey with you.</p>
+<p style="margin:0 0 10px">Your package includes <strong>${n} session${n > 1 ? "s" : ""}</strong>. You can book ${n > 1 ? "them" : "it"} yourself, online on Google Meet or in person in Byron Bay, at a time that suits you.</p>
+<p style="margin:22px 0"><a href="${esc(url)}" style="display:inline-block;padding:14px 26px;text-decoration:none;font-weight:bold;font-size:13px;letter-spacing:.1em;text-transform:uppercase;border-radius:16px 0;background:${btn};color:#ffffff">Book your sessions</a></p>
+<p style="margin:0 0 10px;font-size:14px">Please keep this email. The button always takes you to your booking page, which shows how many sessions you have left. After each booking you'll get a confirmation email with a calendar invite.</p>`);
+}
+async function bookUrl(offerId: string) {
+  const { data } = await sb.from("client_offers").select("payments(client_credits(code))").eq("id", offerId).maybeSingle();
+  const code = (data as any)?.payments?.client_credits?.code;
+  return code ? `${SITE}/book-sessions?c=${code}` : null;
 }
 
 async function handleConfirm(token: string, sessionId: string) {
@@ -220,7 +243,7 @@ async function handleConfirm(token: string, sessionId: string) {
   const session = await stripe("GET", `checkout/sessions/${sessionId}`);
   if (session.client_reference_id !== o.id) return json({ error: "This payment doesn't match this page." }, 400);
   const r = await finalize(session);
-  return json({ paid: r.done });
+  return json({ paid: r.done, book_url: r.done ? await bookUrl(o.id) : null });
 }
 
 async function handleReconcile() {
