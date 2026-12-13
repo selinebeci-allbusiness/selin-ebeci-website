@@ -225,9 +225,13 @@
     function blockedMsg(msg) {
       render([el("div", { class: "sbk-done sbk-blocked", role: "status" }, [
         el("span", { class: "label", text: "We can't book this session" }),
-        el("p", { text: msg }),
+      ].concat(String(msg || "").split(/\n\s*\n/).map(function (para, i) {
+        para = para.trim();
+        // A short first line without a full stop is shown as a subheading.
+        return i === 0 && para.length < 60 && !/[.!?]$/.test(para) ? el("h4", { class: "sbk-blocked-sub", text: para }) : el("p", { text: para });
+      })).concat([
         el("p", { class: "sbk-small", text: "If you have any questions, please get in touch." }),
-      ])]);
+      ]))]);
       root.scrollIntoView({ behavior: "smooth", block: "start" });
     }
     function done(b, email) {
