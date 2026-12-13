@@ -49,7 +49,7 @@
   }
   function post(body) {
     return fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
-      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || "Error"); return j; }); });
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) { var err = new Error(j.error || "Error"); err.fieldId = j.field_id; throw err; } return j; }); });
   }
   function fmt(iso, opts) { return new Intl.DateTimeFormat("en-AU", Object.assign({ timeZone: clientTz }, opts)).format(new Date(iso)); }
   function dayKey(iso) { return new Intl.DateTimeFormat("en-CA", { timeZone: clientTz }).format(new Date(iso)); }
@@ -197,15 +197,28 @@
     function submit(ev) {
       ev.preventDefault();
       var form = ev.target, fd = new FormData(form), answers = {};
+      form.querySelectorAll(".sbk-invalid").forEach(function (n) { n.classList.remove("sbk-invalid"); var m = n.querySelector(".sbk-fieldmsg"); if (m) m.remove(); });
+      var wrong = (state.info.fields || []).filter(function (f) { return f.must_answer && String(fd.get(f.id) || "").toLowerCase() !== String(f.must_answer).toLowerCase(); })[0];
+      if (wrong) return flagField(form, wrong.id, wrong.must_message || "Please check this answer.");
       (state.info.fields || []).forEach(function (f) { var v = fd.get(f.id); if (v !== null && v !== "") answers[f.id] = f.field_type === "birthday" ? (normBday(v) || v) : v; });
       var btn = form.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "Booking…";
       post({ action: "book", business: business, type: type, start: state.slot.start, timezone: clientTz,
         first_name: fd.get("first_name"), last_name: fd.get("last_name"), email: fd.get("email"), phone: fd.get("phone"), coupon: (fd.get("coupon") || "").trim(), answers: answers })
         .then(function (r) { if (r.blocked) return blockedMsg(r.message); done(r.booking, fd.get("email")); })
         .catch(function (e) {
+          if (e.fieldId) { btn.disabled = false; btn.textContent = "Confirm booking"; return flagField(form, e.fieldId, e.message); }
           if (/taken/i.test(e.message)) { state.slots = state.slots.filter(function (x) { return x.start !== state.slot.start; }); fail2(e.message); }
           else { btn.disabled = false; btn.textContent = "Confirm booking"; var p = form.querySelector(".sbk-error") || el("p", { class: "sbk-error", role: "alert" }); p.textContent = e.message; form.insertBefore(p, form.querySelector(".sbk-actions")); }
         });
+    }
+    function flagField(form, fieldId, msg) {
+      var input = form.querySelector('[name="' + fieldId + '"]'), box = input && input.closest(".sbk-field");
+      if (!box) return;
+      box.classList.add("sbk-invalid");
+      box.appendChild(el("p", { class: "sbk-fieldmsg", role: "alert", text: msg }));
+      box.scrollIntoView({ behavior: "smooth", block: "center" });
+      input.focus({ preventScroll: true });
+      input.addEventListener("change", function () { box.classList.remove("sbk-invalid"); var m = box.querySelector(".sbk-fieldmsg"); if (m) m.remove(); }, { once: true });
     }
     function fail2(msg) { showDays(); root.insertBefore(el("p", { class: "sbk-error", role: "alert", text: msg }), root.firstChild); }
 
