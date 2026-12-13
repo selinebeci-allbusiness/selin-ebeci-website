@@ -1,0 +1,69 @@
+<!-- {"title": "Your next steps | Selin Ebeci Hypnotherapy", "description": "Your options going forwards with Selin Ebeci.", "path": "/next-steps", "hidden": true} -->
+
+<section class="section ns">
+  <div class="wrap narrow">
+    <span class="label">Next steps</span>
+    <h1 class="ns-title">Your options going forwards</h1>
+    <p class="lead ns-hello" hidden></p>
+    <form class="ns-form" aria-live="polite" hidden></form>
+    <p class="ns-status" role="status"></p>
+    <p class="ns-error" hidden></p>
+  </div>
+</section>
+
+<script>
+(function () {
+  "use strict";
+  var API = "https://tcglzmwtmkylvhrxxosg.supabase.co/functions/v1/offers";
+  var q = new URLSearchParams(location.search), token = q.get("t") || "", pre = q.get("o") || "";
+  var form = document.querySelector(".ns-form"), hello = document.querySelector(".ns-hello");
+  var status = document.querySelector(".ns-status"), err = document.querySelector(".ns-error");
+  function fail(msg) { err.textContent = msg; err.hidden = false; form.hidden = true; status.textContent = ""; }
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function save(choice) {
+    status.textContent = "Saving your choice…";
+    return fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "choose", t: token, choice: choice }) })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { status.textContent = d.ok ? "Your choice is saved. Selin will be in touch about your next step." : (d.error || "Sorry, that didn't save. Please try again."); })
+      .catch(function () { status.textContent = "Sorry, that didn't save. Please check your connection and try again."; });
+  }
+  function show(slug) {
+    form.querySelectorAll(".ns-item").forEach(function (it) {
+      var on = it.getAttribute("data-slug") === slug;
+      it.classList.toggle("on", on);
+      it.querySelector(".ns-desc").hidden = !on || !it.querySelector(".ns-desc").textContent;
+    });
+  }
+  if (!token) { fail("This page opens from the link in your email. Please use the link Selin sent you."); return; }
+  fetch(API + "?action=offer&t=" + encodeURIComponent(token)).then(function (r) { return r.json(); }).then(function (d) {
+    if (d.error) { fail(d.error + " Please use the link in your email, or contact hello@selinebeci.com."); return; }
+    if (d.first_name) { hello.textContent = "Hi " + d.first_name + ", choose the option that feels right for you. You can change your choice here at any time."; hello.hidden = false; }
+    var slugs = d.options.map(function (o) { return o.slug; });
+    var current = slugs.indexOf(pre) >= 0 ? pre : (d.choice || "");
+    var groups = [], byNum = {};
+    d.options.forEach(function (o) { if (!byNum[o.option_number]) { byNum[o.option_number] = []; groups.push(o.option_number); } byNum[o.option_number].push(o); });
+    groups.forEach(function (n) {
+      var list = byNum[n], o = list[0];
+      var fs = el("fieldset", "ns-group");
+      var lg = el("legend", "ns-legend"); lg.appendChild(el("span", "ns-num", "Option " + n)); lg.appendChild(el("span", "ns-name", o.option_title)); fs.appendChild(lg);
+      if (o.option_subtitle) fs.appendChild(el("p", "ns-sub", o.option_subtitle));
+      list.forEach(function (x) {
+        var item = el("div", "ns-item"); item.setAttribute("data-slug", x.slug);
+        var lab = el("label", "ns-radio"), inp = document.createElement("input");
+        inp.type = "radio"; inp.name = "choice"; inp.value = x.slug; inp.checked = x.slug === current;
+        inp.addEventListener("change", function () { show(x.slug); save(x.slug); });
+        lab.appendChild(inp); lab.appendChild(el("span", null, x.label)); item.appendChild(lab);
+        var desc = el("div", "ns-desc");
+        if (x.description == null) desc.appendChild(el("p", "ns-soon", "Description coming soon."));
+        else String(x.description).split(/\n\s*\n/).forEach(function (p) { if (p.trim()) { var pe = el("p"); p.split("\n").forEach(function (line, i) { if (i) pe.appendChild(document.createElement("br")); pe.appendChild(document.createTextNode(line)); }); desc.appendChild(pe); } });
+        desc.hidden = true; item.appendChild(desc);
+        fs.appendChild(item);
+      });
+      if (o.price_label) fs.appendChild(el("p", "ns-price", o.price_label));
+      form.appendChild(fs);
+    });
+    form.hidden = false;
+    if (current) { show(current); if (current !== d.choice) save(current); else status.textContent = "Your choice is saved. You can change it here at any time."; }
+  }).catch(function () { fail("Sorry, this page couldn't load. Please refresh, or contact hello@selinebeci.com."); });
+})();
+</script>

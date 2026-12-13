@@ -1,0 +1,168 @@
+// Offers after a free strategy session.
+//   POST {action:"attendance", booking_id, attended:true|false}  (admin, Authorization: Bearer <user JWT>)
+//        -> sets the booking to completed / no_show. When attended on a free session, emails the offers once.
+//   POST {action:"resend_offers", booking_id}                      (admin) -> sends the offers email again
+//   GET  ?action=offer&t=<token>                                    -> client's first name, options, current choice
+//   POST {action:"choose", t, choice}                               -> saves the client's choice
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+const URL_ = Deno.env.get("SUPABASE_URL")!;
+const sb = createClient(URL_, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+const RESEND_KEY = Deno.env.get("RESEND_API_KEY");
+const OFFER_BUSINESS = "selin-ebeci";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+};
+const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
+const esc = (s: string) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// ---------- admin check: the caller's own Supabase session must belong to an admin ----------
+async function isAdmin(req: Request) {
+  const auth = req.headers.get("Authorization") ?? "";
+  if (!auth.startsWith("Bearer ")) return false;
+  const { data: u } = await sb.auth.getUser(auth.slice(7));
+  if (!u?.user) return false;
+  const { data } = await sb.from("admin_users").select("user_id").eq("user_id", u.user.id).maybeSingle();
+  return !!data;
+}
+
+// ---------- email (same look as the booking emails) ----------
+function fromHeader(biz: any) {
+  const addr = biz?.brand?.email_from as string | undefined;
+  if (addr) return `${biz.name} <${addr}>`;
+  return Deno.env.get("EMAIL_FROM") ?? `${biz?.name ?? "Selin Ebeci Hypnotherapy"} <bookings@selinebeci.com>`;
+}
+function signature(biz: any) {
+  return (biz.brand?.email_signature_html as string) ||
+    `<p>Warmly,<br>Selin<br><span style="color:#91767A">${esc(biz.name)}${biz.phone ? " · " + esc(biz.phone) : ""}</span></p>`;
+}
+function emailShell(biz: any, inner: string) {
+  const br = biz.brand ?? {};
+  const bg = br.background ?? "#F3F5F6", accent = br.accent ?? "#72595C", text = br.text ?? "#4D4953";
+  return `<div style="background:${bg};padding:28px 12px;font-family:Arial,Helvetica,sans-serif">
+<div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:18px 0;overflow:hidden">
+<div style="background:${br.header ?? accent};color:${br.header_text ?? "#ffffff"};padding:18px 28px;font-family:Georgia,'Times New Roman',serif;font-size:20px;letter-spacing:.02em">${esc(biz.name)}</div>
+<div style="padding:28px;color:${text};font-size:16px;line-height:1.65">${inner.replaceAll("{{accent}}", accent)}${signature(biz)}</div>
+</div></div>`;
+}
+function offersEmail(biz: any, first: string, token: string, options: any[]) {
+  const base = `${biz.website ?? "https://www.selinebeci.com"}/next-steps?t=${token}&o=`;
+  const groups = new Map<number, any[]>();
+  for (const o of options) groups.set(o.option_number, [...(groups.get(o.option_number) ?? []), o]);
+  let body = `<p style="margin:0 0 10px">Hi ${esc(first)},</p><p style="margin:0 0 22px">Here are your options going forwards.</p>`;
+  for (const [n, list] of groups) {
+    const o = list[0];
+    body += `<div style="margin:0 0 24px">
+<p style="margin:0 0 2px;font-family:Georgia,'Times New Roman',serif;font-size:19px">Option ${n}: ${esc(o.option_title)}</p>
+${o.option_subtitle ? `<p style="margin:0 0 8px">${esc(o.option_subtitle)}</p>` : ""}
+${list.map((x) => `<p style="margin:0 0 4px">&bull; <a href="${esc(base + x.slug)}" style="color:{{accent}};font-weight:bold">${esc(x.label)}</a></p>`).join("")}
+${o.price_label ? `<p style="margin:8px 0 0">${esc(o.price_label)}</p>` : ""}
+</div>`;
+  }
+  return emailShell(biz, body);
+}
+async function sendEmail(to: string, subject: string, html: string, biz: any) {
+  if (!RESEND_KEY) return { skipped: true };
+  const bcc = (biz?.brand?.bcc_email as string) || (biz?.brand?.admin_email as string) || biz?.email;
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${RESEND_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: fromHeader(biz), to, subject, html, reply_to: biz?.brand?.email_from ?? biz?.email,
+      ...(bcc && bcc.toLowerCase() !== to.toLowerCase() ? { bcc } : {}) }),
+  });
+  if (!r.ok) throw new Error(`email ${r.status}: ${await r.text()}`);
+  return { sent: true };
+}
+
+async function activeOptions() {
+  const { data } = await sb.from("offer_options").select("slug,option_number,option_title,option_subtitle,label,price_label,description,sort_order").eq("is_active", true).order("sort_order");
+  return data ?? [];
+}
+
+async function sendOffers(bookingId: string) {
+  const { data: b } = await sb.from("bookings").select("id,client_id,clients(first_name,email)").eq("id", bookingId).single();
+  const c: any = b?.clients;
+  if (!b || !c?.email) return { error: "This client has no email address." };
+  const { data: biz } = await sb.from("businesses").select("*").eq("slug", OFFER_BUSINESS).single();
+  let { data: offer } = await sb.from("client_offers").select("*").eq("booking_id", b.id).maybeSingle();
+  if (!offer) ({ data: offer } = await sb.from("client_offers").insert({ booking_id: b.id, client_id: b.client_id }).select("*").single());
+  const first = (c.first_name ?? "").trim() || "there";
+  const subject = `${first}, 🌱 thank you for scheduling your session – next steps ✨`;
+  const { data: n } = await sb.from("notifications").insert({ booking_id: b.id, client_id: b.client_id, channel: "email", kind: "follow_up" }).select("id").single();
+  try {
+    const r = await sendEmail(c.email, subject, offersEmail(biz, first, offer!.token, await activeOptions()), biz);
+    if (r.skipped) {
+      await sb.from("notifications").update({ status: "skipped", error: "No email provider configured" }).eq("id", n!.id);
+      return { error: "Email isn't set up, so the offers were not sent.", offer };
+    }
+    await sb.from("notifications").update({ status: "sent", sent_at: new Date().toISOString() }).eq("id", n!.id);
+    ({ data: offer } = await sb.from("client_offers").update({ sent_at: new Date().toISOString() }).eq("id", offer!.id).select("*").single());
+    return { sent: true, offer };
+  } catch (e) {
+    await sb.from("notifications").update({ status: "failed", error: String(e) }).eq("id", n!.id);
+    return { error: "The offers email failed to send: " + String(e), offer };
+  }
+}
+
+async function handleAttendance(bookingId: string, attended: boolean) {
+  const { data: b } = await sb.from("bookings").select("id,status,price_cents,appointment_types(payment_mode,price_cents)").eq("id", bookingId).maybeSingle();
+  if (!b) return json({ error: "Booking not found" }, 404);
+  if (b.status === "canceled") return json({ error: "This booking was cancelled." }, 400);
+  await sb.from("bookings").update({ status: attended ? "completed" : "no_show" }).eq("id", b.id);
+  const t: any = b.appointment_types;
+  const free = t?.payment_mode === "free" || (t?.price_cents ?? 0) === 0;
+  let offers: unknown = null;
+  if (attended && free) {
+    const { data: existing } = await sb.from("client_offers").select("sent_at").eq("booking_id", b.id).maybeSingle();
+    offers = existing?.sent_at ? { already_sent: true } : await sendOffers(b.id);
+  }
+  const { data: offer } = await sb.from("client_offers").select("token,choice,chosen_at,sent_at").eq("booking_id", b.id).maybeSingle();
+  return json({ ok: true, status: attended ? "completed" : "no_show", offers, offer });
+}
+
+async function handleGetOffer(token: string) {
+  if (!UUID.test(token)) return json({ error: "This link isn't valid." }, 404);
+  const { data: o } = await sb.from("client_offers").select("choice,clients(first_name)").eq("token", token).maybeSingle();
+  if (!o) return json({ error: "This link isn't valid." }, 404);
+  return json({ first_name: (o.clients as any)?.first_name ?? "", choice: o.choice, options: await activeOptions() });
+}
+
+async function handleChoose(token: string, choice: string) {
+  if (!UUID.test(token)) return json({ error: "This link isn't valid." }, 404);
+  const { data: opt } = await sb.from("offer_options").select("slug").eq("slug", choice).eq("is_active", true).maybeSingle();
+  if (!opt) return json({ error: "Unknown option" }, 400);
+  const { data, error } = await sb.from("client_offers").update({ choice, chosen_at: new Date().toISOString() }).eq("token", token).select("choice").maybeSingle();
+  if (error || !data) return json({ error: "This link isn't valid." }, 404);
+  return json({ ok: true, choice: data.choice });
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  try {
+    const url = new URL(req.url);
+    if (req.method === "GET") {
+      if (url.searchParams.get("action") === "offer") return handleGetOffer(url.searchParams.get("t") ?? "");
+      return json({ error: "Unknown action" }, 400);
+    }
+    if (req.method === "POST") {
+      const body = await req.json();
+      if (body.action === "choose") return handleChoose(String(body.t ?? ""), String(body.choice ?? ""));
+      if (body.action === "attendance" || body.action === "resend_offers") {
+        if (!(await isAdmin(req))) return json({ error: "Please sign in again." }, 401);
+        const id = String(body.booking_id ?? "");
+        if (!UUID.test(id)) return json({ error: "Booking not found" }, 404);
+        if (body.action === "attendance") return handleAttendance(id, !!body.attended);
+        return json(await sendOffers(id));
+      }
+      return json({ error: "Unknown action" }, 400);
+    }
+    return json({ error: "Method not allowed" }, 405);
+  } catch (e) {
+    console.error(e);
+    return json({ error: "Something went wrong. Please try again." }, 500);
+  }
+});
