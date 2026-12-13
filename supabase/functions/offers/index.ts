@@ -57,7 +57,7 @@ function offersEmail(biz: any, first: string, token: string, options: any[]) {
   for (const [n, list] of groups) {
     const o = list[0];
     body += `<div style="margin:0 0 24px">
-<p style="margin:0 0 2px;font-family:Georgia,'Times New Roman',serif;font-size:19px">Option ${n}: ${esc(o.option_title)}</p>
+<p style="margin:0 0 4px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;letter-spacing:.12em;text-transform:uppercase;color:{{accent}}">Option ${n}: ${esc(o.option_title)}</p>
 ${o.option_subtitle ? `<p style="margin:0 0 8px">${esc(o.option_subtitle)}</p>` : ""}
 ${list.map((x) => `<p style="margin:0 0 4px">&bull; <a href="${esc(base + x.slug)}" style="color:{{accent}};font-weight:bold">${esc(x.label)}</a></p>`).join("")}
 ${o.price_label ? `<p style="margin:8px 0 0">${esc(o.price_label)}</p>` : ""}
