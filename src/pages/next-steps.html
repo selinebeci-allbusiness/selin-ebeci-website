@@ -1,11 +1,17 @@
 <!-- {"title": "Your next steps | Selin Ebeci Hypnotherapy", "description": "Your options going forwards with Selin Ebeci.", "path": "/next-steps", "hidden": true} -->
 
 <section class="section ns">
-  <div class="wrap narrow">
-    <span class="label">Next steps</span>
-    <h1 class="ns-title">Your options going forwards</h1>
-    <p class="lead ns-hello" hidden></p>
-    <form class="ns-form" aria-live="polite" hidden></form>
+  <div class="wrap">
+    <div class="ns-head">
+      <span class="label">Next steps</span>
+      <h1 class="ns-title">Your options going forwards</h1>
+      <p class="lead ns-hello" hidden></p>
+    </div>
+    <div class="ns-done" hidden></div>
+    <div class="ns-layout" hidden>
+      <form class="ns-form"></form>
+      <aside class="ns-panel" aria-live="polite"></aside>
+    </div>
     <p class="ns-status" role="status"></p>
     <p class="ns-error" hidden></p>
   </div>
@@ -15,33 +21,82 @@
 (function () {
   "use strict";
   var API = "https://tcglzmwtmkylvhrxxosg.supabase.co/functions/v1/offers";
-  var q = new URLSearchParams(location.search), token = q.get("t") || "", pre = q.get("o") || "";
-  var form = document.querySelector(".ns-form"), hello = document.querySelector(".ns-hello");
-  var status = document.querySelector(".ns-status"), err = document.querySelector(".ns-error");
-  function fail(msg) { err.textContent = msg; err.hidden = false; form.hidden = true; status.textContent = ""; }
+  var q = new URLSearchParams(location.search), token = q.get("t") || "", pre = q.get("o") || "", paidSession = q.get("paid") || "";
+  var $ = function (s) { return document.querySelector(s); };
+  var form = $(".ns-form"), panel = $(".ns-panel"), layout = $(".ns-layout"), hello = $(".ns-hello"), done = $(".ns-done");
+  var status = $(".ns-status"), err = $(".ns-error");
+  var data = null, current = "", narrow = window.matchMedia("(max-width: 900px)");
+
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
-  function save(choice) {
-    status.textContent = "Saving your choice…";
-    return fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "choose", t: token, choice: choice }) })
-      .then(function (r) { return r.json(); })
-      .then(function (d) { status.textContent = d.ok ? "Your choice is saved. Selin will be in touch about your next step." : (d.error || "Sorry, that didn't save. Please try again."); })
-      .catch(function () { status.textContent = "Sorry, that didn't save. Please check your connection and try again."; });
-  }
-  function show(slug) {
-    form.querySelectorAll(".ns-item").forEach(function (it) {
-      var on = it.getAttribute("data-slug") === slug;
-      it.classList.toggle("on", on);
-      it.querySelector(".ns-desc").hidden = !on || !it.querySelector(".ns-desc").textContent;
+  function fail(msg) { err.textContent = msg; err.hidden = false; layout.hidden = true; status.textContent = ""; }
+  function post(body) { return fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ t: token }, body)) }).then(function (r) { return r.json(); }); }
+  function opt(slug) { return data.options.filter(function (o) { return o.slug === slug; })[0]; }
+  function paras(text, into) {
+    String(text).split(/\n\s*\n/).forEach(function (p) {
+      if (!p.trim()) return;
+      var pe = el("p"); p.split("\n").forEach(function (line, i) { if (i) pe.appendChild(document.createElement("br")); pe.appendChild(document.createTextNode(line)); });
+      into.appendChild(pe);
     });
   }
-  if (!token) { fail("This page opens from the link in your email. Please use the link Selin sent you."); return; }
-  fetch(API + "?action=offer&t=" + encodeURIComponent(token)).then(function (r) { return r.json(); }).then(function (d) {
-    if (d.error) { fail(d.error + " Please use the link in your email, or contact hello@selinebeci.com."); return; }
-    if (d.first_name) { hello.textContent = "Hi " + d.first_name + ", choose the option that feels right for you. You can change your choice here at any time."; hello.hidden = false; }
-    var slugs = d.options.map(function (o) { return o.slug; });
-    var current = slugs.indexOf(pre) >= 0 ? pre : (d.choice || "");
+
+  function showDone() {
+    layout.hidden = true; status.textContent = "";
+    var o = opt(current);
+    done.textContent = "";
+    done.appendChild(el("p", "ns-done-label", "You're booked in"));
+    done.appendChild(el("h2", null, "Thank you" + (data.first_name ? ", " + data.first_name : "") + "!"));
+    if (o) done.appendChild(el("p", "ns-done-what", o.label.replace(/^Book (the |a )?/, "") + ". " + (o.payment || "")));
+    done.appendChild(el("p", null, "Your payment went through and a receipt is on its way to your inbox. Selin will be in touch shortly to arrange your sessions."));
+    done.hidden = false;
+  }
+
+  function renderPanel() {
+    var o = current && opt(current);
+    panel.textContent = "";
+    if (!o) { panel.appendChild(el("p", "ns-panel-empty", "Choose an option to see the details.")); placePanel(); return; }
+    panel.appendChild(el("p", "ns-panel-label", "Option " + o.option_number + ": " + o.option_title));
+    panel.appendChild(el("h2", "ns-panel-title", o.label.replace(/^Book (the |a )?/, "")));
+    if (o.payment) panel.appendChild(el("p", "ns-panel-price", o.payment));
+    var d = el("div", "ns-desc");
+    if (o.description == null) d.appendChild(el("p", "ns-soon", "Description coming soon."));
+    else if (o.description) paras(o.description, d);
+    if (d.childNodes.length) panel.appendChild(d);
+    if (data.can_pay) {
+      var btn = el("button", "btn ns-pay", "Book and pay"); btn.type = "button";
+      btn.addEventListener("click", function () {
+        btn.disabled = true; btn.textContent = "Opening secure payment…"; status.textContent = "";
+        post({ action: "checkout", choice: current }).then(function (r) {
+          if (r.url) { location.href = r.url; return; }
+          status.textContent = r.error || "Sorry, payment couldn't start. Please try again."; btn.disabled = false; btn.textContent = "Book and pay";
+        }).catch(function () { status.textContent = "Sorry, payment couldn't start. Please check your connection and try again."; btn.disabled = false; btn.textContent = "Book and pay"; });
+      });
+      panel.appendChild(btn);
+      panel.appendChild(el("p", "ns-secure", "Secure payment by Stripe. You'll come straight back here afterwards."));
+    } else {
+      panel.appendChild(el("p", "ns-secure", "To book this option, reply to Selin's email or write to hello@selinebeci.com."));
+    }
+    placePanel();
+  }
+  // Beside the options on wide screens; under the chosen option on phones.
+  function placePanel() {
+    if (narrow.matches) {
+      var item = current && form.querySelector('.ns-item[data-slug="' + current + '"]');
+      if (item) item.appendChild(panel); else layout.appendChild(panel);
+    } else if (panel.parentNode !== layout) layout.appendChild(panel);
+  }
+  if (narrow.addEventListener) narrow.addEventListener("change", placePanel);
+
+  function choose(slug, save) {
+    current = slug;
+    form.querySelectorAll(".ns-item").forEach(function (it) { it.classList.toggle("on", it.getAttribute("data-slug") === slug); });
+    renderPanel();
+    if (save) post({ action: "choose", choice: slug }).then(function (d) { if (!d.ok && d.error) status.textContent = d.error; });
+  }
+
+  function build() {
+    if (data.first_name) { hello.textContent = "Hi " + data.first_name + ", choose the option that feels right for you, then book it right here."; hello.hidden = false; }
     var groups = [], byNum = {};
-    d.options.forEach(function (o) { if (!byNum[o.option_number]) { byNum[o.option_number] = []; groups.push(o.option_number); } byNum[o.option_number].push(o); });
+    data.options.forEach(function (o) { if (!byNum[o.option_number]) { byNum[o.option_number] = []; groups.push(o.option_number); } byNum[o.option_number].push(o); });
     groups.forEach(function (n) {
       var list = byNum[n], o = list[0];
       var fs = el("fieldset", "ns-group");
@@ -51,19 +106,34 @@
         var item = el("div", "ns-item"); item.setAttribute("data-slug", x.slug);
         var lab = el("label", "ns-radio"), inp = document.createElement("input");
         inp.type = "radio"; inp.name = "choice"; inp.value = x.slug; inp.checked = x.slug === current;
-        inp.addEventListener("change", function () { show(x.slug); save(x.slug); });
+        inp.addEventListener("change", function () { choose(x.slug, true); });
         lab.appendChild(inp); lab.appendChild(el("span", null, x.label)); item.appendChild(lab);
-        var desc = el("div", "ns-desc");
-        if (x.description == null) desc.appendChild(el("p", "ns-soon", "Description coming soon."));
-        else String(x.description).split(/\n\s*\n/).forEach(function (p) { if (p.trim()) { var pe = el("p"); p.split("\n").forEach(function (line, i) { if (i) pe.appendChild(document.createElement("br")); pe.appendChild(document.createTextNode(line)); }); desc.appendChild(pe); } });
-        desc.hidden = true; item.appendChild(desc);
         fs.appendChild(item);
       });
       if (o.price_label) fs.appendChild(el("p", "ns-price", o.price_label));
       form.appendChild(fs);
     });
-    form.hidden = false;
-    if (current) { show(current); if (current !== d.choice) save(current); else status.textContent = "Your choice is saved. You can change it here at any time."; }
+    layout.hidden = false;
+    choose(current, false);
+  }
+
+  if (!token) { fail("This page opens from the link in your email. Please use the link Selin sent you."); return; }
+  fetch(API + "?action=offer&t=" + encodeURIComponent(token)).then(function (r) { return r.json(); }).then(function (d) {
+    if (d.error) { fail(d.error + " Please use the link in your email, or contact hello@selinebeci.com."); return; }
+    data = d;
+    var slugs = d.options.map(function (o) { return o.slug; });
+    current = slugs.indexOf(pre) >= 0 ? pre : (d.choice || "");
+    if (paidSession) {
+      status.textContent = "Confirming your payment…";
+      return post({ action: "confirm", session_id: paidSession }).then(function (r) {
+        if (r.paid || d.paid) { current = d.choice || current; showDone(); history.replaceState(null, "", location.pathname + "?t=" + token); }
+        else { build(); status.textContent = r.error || "We couldn't confirm your payment yet. If you were charged, Selin will see it and be in touch."; }
+      });
+    }
+    if (d.paid) { showDone(); return; }
+    build();
+    if (q.get("canceled")) status.textContent = "Your payment wasn't completed, so nothing was charged. You can try again whenever you're ready.";
+    if (current && current !== d.choice) post({ action: "choose", choice: current });
   }).catch(function () { fail("Sorry, this page couldn't load. Please refresh, or contact hello@selinebeci.com."); });
 })();
 </script>
