@@ -608,3 +608,5 @@ blockquote.definition cite { font-family: var(--body); font-style: normal; font-
 .bs-again { margin-top: 22px; }
 @media (max-width: 640px) { .bs-modes { grid-template-columns: 1fr; } .bs-list a { margin-left: 0; } }
 .ns-done .ns-book { margin-top: 8px; }
+.ns-sessions { max-width: 760px; margin-top: 8px; }
+.ns-sessions .bs-hello { margin-top: 28px; }

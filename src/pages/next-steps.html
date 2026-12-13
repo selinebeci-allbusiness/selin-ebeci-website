@@ -17,6 +17,8 @@
   </div>
 </section>
 
+<script src="/assets/booking.js"></script>
+<script src="/assets/book-sessions.js"></script>
 <script>
 (function () {
   "use strict";
@@ -46,6 +48,15 @@
     done.appendChild(el("p", "ns-done-label", "You're booked in"));
     done.appendChild(el("h2", null, "Thank you" + (data.first_name ? ", " + data.first_name : "") + "!"));
     if (o) done.appendChild(el("p", "ns-done-what", o.label.replace(/^Book (the |a )?/, "") + ". " + (o.payment || "")));
+    var code = data.book_url ? (new URL(data.book_url).searchParams.get("c") || "") : "";
+    if (code && window.SbSessions) {
+      done.appendChild(el("p", null, "Your payment went through. Book your sessions below, online or in person in Byron Bay. We've also emailed you a link to this timetable so you can come back any time."));
+      done.hidden = false;
+      var box = el("div", "ns-sessions");
+      done.parentNode.insertBefore(box, done.nextSibling);
+      SbSessions(box, code);
+      return;
+    }
     if (data.book_url) {
       done.appendChild(el("p", null, "Your payment went through. You can now book your sessions, online or in person in Byron Bay. We've also emailed you this link so you can come back any time."));
       var a = el("a", "btn ns-book", "Book your sessions"); a.href = data.book_url;

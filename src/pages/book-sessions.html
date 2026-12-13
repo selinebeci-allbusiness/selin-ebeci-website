@@ -1,99 +1,17 @@
 <!-- {"title": "Book your sessions | Selin Ebeci Hypnotherapy", "description": "Book the sessions in your hypnotherapy package with Selin Ebeci.", "path": "/book-sessions", "hidden": true} -->
 
-<section class="section ns bs">
+<section class="section ns">
   <div class="wrap narrow">
     <div class="ns-head">
       <span class="label">Your package</span>
       <h1 class="ns-title">Book your sessions</h1>
-      <p class="lead bs-hello" role="status">Loading your package…</p>
+      <p class="lead bs-hello"></p>
     </div>
-    <div class="bs-upcoming" hidden></div>
-    <div class="bs-pick" hidden>
-      <h2 class="bs-q">Where would you like this session?</h2>
-      <div class="bs-modes" role="radiogroup" aria-label="Session type">
-        <button type="button" class="bs-mode" role="radio" aria-checked="false" data-type="session-online">
-          <span class="bs-mode-title">Online</span>
-          <span class="bs-mode-sub">On Google Meet, from a quiet room at home</span>
-        </button>
-        <button type="button" class="bs-mode" role="radio" aria-checked="false" data-type="session-byron">
-          <span class="bs-mode-title">In person, Byron Bay</span>
-          <span class="bs-mode-sub">2/4 Ti-Tree Place, Byron Bay NSW 2481</span>
-        </button>
-      </div>
-      <p class="sbk-small bs-note">Each session is 90 minutes. You can book up to 7 days ahead, and reschedule or cancel up to 24 hours before.</p>
-      <div class="bs-cal"></div>
-    </div>
-    <div class="bs-again" hidden><button type="button" class="btn">Book another session</button></div>
+    <div class="bs-root"></div>
   </div>
 </section>
 <script src="/assets/booking.js"></script>
+<script src="/assets/book-sessions.js"></script>
 <script>
-(function () {
-  "use strict";
-  var API = "https://tcglzmwtmkylvhrxxosg.supabase.co/functions/v1/booking";
-  var code = new URLSearchParams(location.search).get("c") || "";
-  var $ = function (s) { return document.querySelector(s); };
-  var hello = $(".bs-hello"), upcoming = $(".bs-upcoming"), pick = $(".bs-pick"), cal = $(".bs-cal"), again = $(".bs-again");
-  var modes = Array.prototype.slice.call(document.querySelectorAll(".bs-mode"));
-  var tz = (function () { try { var z = localStorage.getItem("sbk_tz"); if (z) return z; } catch (e) {} return Intl.DateTimeFormat().resolvedOptions().timeZone || "Australia/Sydney"; })();
-  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
-  function when(iso) { return new Intl.DateTimeFormat("en-AU", { timeZone: tz, weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(new Date(iso)); }
-
-  function choose(btn) {
-    modes.forEach(function (b) { b.setAttribute("aria-checked", b === btn ? "true" : "false"); });
-    cal.textContent = "";
-    var box = el("div", "sb-booking");
-    box.setAttribute("data-business", "selin-ebeci");
-    box.setAttribute("data-type", btn.getAttribute("data-type"));
-    box.setAttribute("data-credit", code);
-    cal.appendChild(box);
-    window.SbBooking(box);
-  }
-  modes.forEach(function (b) { b.addEventListener("click", function () { choose(b); }); });
-
-  function render(d) {
-    var left = d.remaining;
-    hello.textContent = (d.first_name ? "Hi " + d.first_name + ", y" : "Y") + (left > 0
-      ? "ou have " + left + " of " + d.sessions_total + " session" + (d.sessions_total > 1 ? "s" : "") + " left to book."
-      : "ou've booked all " + d.sessions_total + " session" + (d.sessions_total > 1 ? "s" : "") + " in your package.");
-    upcoming.textContent = "";
-    if (d.upcoming && d.upcoming.length) {
-      upcoming.appendChild(el("p", "label", "Your upcoming sessions"));
-      var ul = el("ul", "bs-list");
-      d.upcoming.forEach(function (b) {
-        var li = el("li");
-        li.appendChild(el("span", "bs-when", when(b.start)));
-        li.appendChild(el("span", "bs-type", b.type || ""));
-        var a = el("a", null, "Reschedule or cancel"); a.href = "/booking?token=" + encodeURIComponent(b.token);
-        li.appendChild(a);
-        ul.appendChild(li);
-      });
-      upcoming.appendChild(ul);
-      upcoming.hidden = false;
-    } else upcoming.hidden = true;
-    pick.hidden = left <= 0;
-    if (left <= 0) { again.hidden = true; if (!d.upcoming.length) hello.textContent += " If you'd like to book more, please contact Selin on 0466 480 926."; }
-  }
-  function load() {
-    return fetch(API + "?action=credit&c=" + encodeURIComponent(code)).then(function (r) { return r.json(); }).then(function (d) {
-      if (d.error) { hello.textContent = d.error; return null; }
-      render(d); return d;
-    }).catch(function () { hello.textContent = "Sorry, this page couldn't load. Please refresh, or call Selin on 0466 480 926."; });
-  }
-  document.addEventListener("sbk:booked", function () {
-    load().then(function (d) {
-      if (!d) return;
-      pick.hidden = false;
-      modes.forEach(function (b) { b.disabled = true; });
-      if (d.remaining > 0) again.hidden = false;
-    });
-  });
-  again.querySelector("button").addEventListener("click", function () {
-    again.hidden = true; cal.textContent = "";
-    modes.forEach(function (b) { b.disabled = false; b.setAttribute("aria-checked", "false"); });
-    pick.scrollIntoView({ behavior: "smooth", block: "start" });
-  });
-  if (!/^[0-9a-f-]{36}$/i.test(code)) { hello.textContent = "This page opens from the link in your payment email. Please use that link, or call Selin on 0466 480 926."; return; }
-  load();
-})();
+  SbSessions(document.querySelector(".bs-root"), new URLSearchParams(location.search).get("c") || "", { hello: document.querySelector(".bs-hello") });
 </script>
