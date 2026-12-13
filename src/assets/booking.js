@@ -109,17 +109,31 @@
     }
 
     function field(f) {
+      if (f.field_type === "checkbox") return checkField(f);
       var id = "sbk-f-" + f.id, label = el("label", { for: id, text: f.label + (f.required ? " *" : "") }), input;
       if (f.field_type === "yesno") {
         input = el("select", { id: id, name: f.id, required: f.required }, [el("option", { value: "", text: "Please choose" }), el("option", { value: "yes", text: "Yes" }), el("option", { value: "no", text: "No" })]);
       } else if (f.field_type === "dropdown") {
         input = el("select", { id: id, name: f.id, required: f.required }, [el("option", { value: "", text: "Please choose" })].concat((f.options || []).map(function (o) { return el("option", { value: o, text: o }); })));
       } else if (f.field_type === "textarea") {
-        input = el("textarea", { id: id, name: f.id, rows: "3", required: f.required });
+        input = el("textarea", { id: id, name: f.id, rows: "6", required: f.required });
+      } else if (f.field_type === "birthday") {
+        input = el("input", { id: id, name: f.id, type: "text", inputmode: "numeric", placeholder: "DD/MM", maxlength: "5", pattern: "\\d{1,2}/\\d{1,2}", title: "DD/MM, for example 07/03", autocomplete: "off", required: f.required });
       } else {
         input = el("input", { id: id, name: f.id, type: "text", required: f.required });
       }
       return el("div", { class: "sbk-field" }, [label, input]);
+    }
+    function checkField(f) {
+      var id = "sbk-f-" + f.id, o = f.options || {}, text = [f.label];
+      if (o.link_url) {
+        var parts = f.label.split(o.link_text || "\u0000");
+        text = parts.length > 1 ? [parts[0], el("a", { href: o.link_url, target: "_blank", rel: "noopener", text: o.link_text }), parts.slice(1).join(o.link_text)] : [f.label, " ", el("a", { href: o.link_url, target: "_blank", rel: "noopener", text: "Read them here" })];
+      }
+      return el("div", { class: "sbk-field sbk-check" }, [el("label", { for: id }, [
+        el("input", { id: id, name: f.id, type: "checkbox", value: "yes", required: f.required }),
+        el("span", {}, text.concat(f.required ? [" *"] : [])),
+      ])]);
     }
 
     function showForm(errMsg) {
@@ -133,7 +147,11 @@
           el("div", { class: "sbk-field" }, [el("label", { for: "sbk-email", text: "Email *" }), el("input", { id: "sbk-email", name: "email", type: "email", autocomplete: "email", required: true })]),
           el("div", { class: "sbk-field" }, [el("label", { for: "sbk-phone", text: "Phone *" }), el("input", { id: "sbk-phone", name: "phone", type: "tel", autocomplete: "tel", required: true })]),
         ]),
-      ].concat((info.fields || []).map(field)).concat([
+        el("div", { class: "sbk-field sbk-coupon" }, [el("label", { for: "sbk-coupon", text: "Coupon code" }), el("input", { id: "sbk-coupon", name: "coupon", autocomplete: "off", autocapitalize: "characters", spellcheck: "false" })]),
+      ].concat((info.fields || []).length ? [el("div", { class: "sbk-formhead" }, [
+          el("h4", { text: (info.form && info.form.name) || "Client form" }),
+          info.form && info.form.description ? el("p", { class: "sbk-small", text: info.form.description }) : null,
+        ])] : []).concat((info.fields || []).map(field)).concat([
         errMsg ? el("p", { class: "sbk-error", role: "alert", text: errMsg }) : null,
         el("div", { class: "sbk-actions" }, [
           el("button", { type: "submit", class: "btn", text: "Confirm booking" }),
@@ -157,7 +175,7 @@
       (state.info.fields || []).forEach(function (f) { var v = fd.get(f.id); if (v !== null && v !== "") answers[f.id] = v; });
       var btn = form.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "Booking…";
       post({ action: "book", business: business, type: type, start: state.slot.start, timezone: clientTz,
-        first_name: fd.get("first_name"), last_name: fd.get("last_name"), email: fd.get("email"), phone: fd.get("phone"), answers: answers })
+        first_name: fd.get("first_name"), last_name: fd.get("last_name"), email: fd.get("email"), phone: fd.get("phone"), coupon: (fd.get("coupon") || "").trim(), answers: answers })
         .then(function (r) { done(r.booking, fd.get("email")); })
         .catch(function (e) {
           if (/taken/i.test(e.message)) { state.slots = state.slots.filter(function (x) { return x.start !== state.slot.start; }); fail2(e.message); }

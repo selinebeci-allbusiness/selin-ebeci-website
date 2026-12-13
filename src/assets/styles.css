@@ -527,3 +527,14 @@ blockquote.definition cite { font-family: var(--body); font-style: normal; font-
 .sbk-tzlink:hover, .sbk-tzlink:focus-visible { color: var(--dark-purple-vein, #72595C); }
 .sbk-tzline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .sbk-tzselect { max-width: 100%; padding: 8px 10px; font: inherit; border: 1px solid currentColor; border-radius: 8px; background: #fff; }
+.sbk-coupon input { max-width: 260px; text-transform: uppercase; letter-spacing: .04em; }
+.sbk-formhead { margin-top: 12px; padding-top: 18px; border-top: 1px solid var(--light-marble); }
+.sbk-formhead h4 { margin: 0 0 4px; font-size: 20px; }
+.sbk-formhead p { margin: 0; }
+.sbk-field textarea { resize: vertical; min-height: 140px; }
+.legal h1 { margin: 6px 0 28px; }
+.legal-body h2 { font-size: 24px; margin: 34px 0 10px; }
+.legal-body p { margin: 0 0 14px; line-height: 1.7; }
+.sbk-check label { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; cursor: pointer; }
+.sbk-check input[type=checkbox] { width: 20px; height: 20px; margin: 3px 0 0; flex: none; accent-color: var(--dark-purple-vein); padding: 0; }
+.sbk-check a { color: var(--dark-ceramic-purple); }

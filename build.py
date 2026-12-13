@@ -80,7 +80,7 @@ FOOTER = f'''<footer class="site-footer"><div class="footer-inner">
   <div class="f-legal">
     <p class="f-copy">&copy; <span id="f-year">{date.today().year}</span> Selin Ebeci Hypnotherapy</p>
     <a href="/faq">Hypnotherapy FAQ</a>
-    <a href="{AUTHENTIC}/terms-and-conditions">Terms and Conditions</a>
+    <a href="/terms-and-conditions">Terms and Conditions</a>
   </div>
 </div></footer>'''
 
