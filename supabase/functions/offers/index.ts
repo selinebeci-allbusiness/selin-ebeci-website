@@ -49,6 +49,23 @@ function emailShell(biz: any, inner: string) {
 <div style="padding:28px;color:${text};font-size:16px;line-height:1.65">${inner.replaceAll("{{accent}}", accent)}${signature(biz)}</div>
 </div></div>`;
 }
+// Option titles in the website's brand font (sweet-sans-pro), as images, because email apps can't load web fonts.
+// Used only while the title still matches the image; otherwise the title falls back to bold capitals in Arial.
+const TITLE_IMAGES: Record<number, { title: string; width: number }> = {
+  1: { title: "Initial Hypnotherapy Session", width: 466 },
+  2: { title: "Hypnotherapy Subscription", width: 451 },
+  3: { title: "Holding Space Package", width: 393 },
+  4: { title: "Deep Dive Package", width: 335 },
+  5: { title: "Mastery Package", width: 320 },
+};
+function titleHtml(n: number, title: string) {
+  const text = `Option ${n}: ${title}`.toUpperCase();
+  const img = TITLE_IMAGES[n];
+  if (img && img.title === title) {
+    return `<p style="margin:0 0 6px;line-height:0"><img src="https://www.selinebeci.com/assets/email/option-${n}.png" width="${img.width}" height="24" alt="${esc(text)}" style="display:block;max-width:100%;height:auto;border:0;color:#72595C;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;letter-spacing:.12em"></p>`;
+  }
+  return `<p style="margin:0 0 4px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;letter-spacing:.12em;color:#72595C">${esc(text)}</p>`;
+}
 function offersEmail(biz: any, first: string, token: string, options: any[]) {
   const base = `${biz.website ?? "https://www.selinebeci.com"}/next-steps?t=${token}&o=`;
   const groups = new Map<number, any[]>();
@@ -57,7 +74,7 @@ function offersEmail(biz: any, first: string, token: string, options: any[]) {
   for (const [n, list] of groups) {
     const o = list[0];
     body += `<div style="margin:0 0 24px">
-<p style="margin:0 0 4px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;letter-spacing:.12em;color:{{accent}}">${esc(`Option ${n}: ${o.option_title}`.toUpperCase())}</p>
+${titleHtml(n, o.option_title)}
 ${o.option_subtitle ? `<p style="margin:0 0 8px">${esc(o.option_subtitle)}</p>` : ""}
 ${list.map((x) => `<p style="margin:0 0 4px">&bull; <a href="${esc(base + x.slug)}" style="color:{{accent}};font-weight:bold">${esc(x.label)}</a></p>`).join("")}
 ${o.price_label ? `<p style="margin:8px 0 0">${esc(o.price_label)}</p>` : ""}
