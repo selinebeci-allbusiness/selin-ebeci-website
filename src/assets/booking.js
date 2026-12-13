@@ -176,7 +176,7 @@
       var btn = form.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "Booking…";
       post({ action: "book", business: business, type: type, start: state.slot.start, timezone: clientTz,
         first_name: fd.get("first_name"), last_name: fd.get("last_name"), email: fd.get("email"), phone: fd.get("phone"), coupon: (fd.get("coupon") || "").trim(), answers: answers })
-        .then(function (r) { done(r.booking, fd.get("email")); })
+        .then(function (r) { if (r.blocked) return blockedMsg(r.message); done(r.booking, fd.get("email")); })
         .catch(function (e) {
           if (/taken/i.test(e.message)) { state.slots = state.slots.filter(function (x) { return x.start !== state.slot.start; }); fail2(e.message); }
           else { btn.disabled = false; btn.textContent = "Confirm booking"; var p = form.querySelector(".sbk-error") || el("p", { class: "sbk-error", role: "alert" }); p.textContent = e.message; form.insertBefore(p, form.querySelector(".sbk-actions")); }
@@ -184,6 +184,14 @@
     }
     function fail2(msg) { showDays(); root.insertBefore(el("p", { class: "sbk-error", role: "alert", text: msg }), root.firstChild); }
 
+    function blockedMsg(msg) {
+      render([el("div", { class: "sbk-done sbk-blocked", role: "status" }, [
+        el("span", { class: "label", text: "We can't book this session" }),
+        el("p", { text: msg }),
+        el("p", { class: "sbk-small", text: "If you have any questions, please get in touch." }),
+      ])]);
+      root.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
     function done(b, email) {
       render([el("div", { class: "sbk-done", role: "status" }, [
         el("span", { class: "label", text: "You're booked" }),
