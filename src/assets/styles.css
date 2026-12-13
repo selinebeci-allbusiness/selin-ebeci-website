@@ -610,3 +610,15 @@ blockquote.definition cite { font-family: var(--body); font-style: normal; font-
 .ns-done .ns-book { margin-top: 8px; }
 .ns-sessions { max-width: 760px; margin-top: 8px; }
 .ns-sessions .bs-hello { margin-top: 28px; }
+/* After payment: compact thank-you and a wide, high timetable */
+.ns-paid.section { padding-top: clamp(28px, 4vw, 48px); padding-bottom: clamp(40px, 6vw, 80px); }
+.ns-paid .ns-done { max-width: 1040px; margin-top: 0; padding: 18px 26px; }
+.ns-paid .ns-done h2 { font-size: clamp(1.5rem, 2.6vw, 2rem); margin: 0 0 .2em; }
+.ns-paid .ns-done-label { margin-bottom: 4px; }
+.ns-paid .ns-done p { margin: 0 0 .3em; font-size: 16px; line-height: 1.55; }
+.ns-paid .ns-sessions { max-width: 1040px; }
+.ns-paid .ns-sessions .bs-hello { margin: 16px 0 0; font-size: 18px; }
+.ns-paid .bs-q { margin: 14px 0 10px; font-size: clamp(1.2rem, 2vw, 1.5rem); }
+.ns-paid .bs-mode { padding: 14px 18px; }
+.ns-paid .bs-note { margin: 10px 0 12px; }
+.ns-paid .bs-upcoming { margin: 14px 0 0; padding: 16px 22px; }
