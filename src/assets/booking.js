@@ -20,6 +20,30 @@
     (kids || []).forEach(function (c) { if (c) n.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
     return n;
   }
+  // Turns whatever the client typed (7/3, 0703, 7 March, 1990-03-07...) into DD/MM. null if it can't tell.
+  function normBday(raw) {
+    var v = String(raw == null ? "" : raw).trim().toLowerCase();
+    if (!v) return "";
+    var months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    var mi = -1;
+    months.forEach(function (m, i) { if (mi < 0 && new RegExp("\\b" + m).test(v)) mi = i; });
+    var nums = (v.match(/\d+/g) || []).map(function (n) { return n; });
+    var d = 0, m = 0;
+    if (mi >= 0) { m = mi + 1; var dn = nums.filter(function (n) { return n.length <= 2; })[0]; d = dn ? +dn : 0; }
+    else if (nums.length === 1) {
+      var s = nums[0];
+      if (s.length === 8) { s = /^(19|20)/.test(s) ? s.slice(6, 8) + s.slice(4, 6) : s.slice(0, 4); }
+      if (s.length === 6) s = s.slice(0, 4);
+      if (s.length === 4) { d = +s.slice(0, 2); m = +s.slice(2, 4); }
+      else if (s.length === 3) { d = +s.slice(0, 1); m = +s.slice(1, 3); if (m > 12) { d = +s.slice(0, 2); m = +s.slice(2); } }
+    } else if (nums.length >= 2) {
+      if (nums[0].length === 4 && nums.length >= 3) { d = +nums[2]; m = +nums[1]; }
+      else { d = +nums[0]; m = +nums[1]; if (m > 12 && d <= 12) { var t = d; d = m; m = t; } }
+    }
+    var max = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if (m < 1 || m > 12 || d < 1 || d > max[m - 1]) return null;
+    return (d < 10 ? "0" : "") + d + "/" + (m < 10 ? "0" : "") + m;
+  }
   function get(params) {
     return fetch(API + "?" + new URLSearchParams(params)).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || "Error"); return j; }); });
   }
@@ -118,7 +142,8 @@
       } else if (f.field_type === "textarea") {
         input = el("textarea", { id: id, name: f.id, rows: "6", required: f.required });
       } else if (f.field_type === "birthday") {
-        input = el("input", { id: id, name: f.id, type: "text", inputmode: "numeric", placeholder: "DD/MM", maxlength: "5", pattern: "\\d{1,2}/\\d{1,2}", title: "DD/MM, for example 07/03", autocomplete: "off", required: f.required });
+        input = el("input", { id: id, name: f.id, type: "text", placeholder: "DD/MM", autocomplete: "off", required: f.required,
+          onblur: function (ev) { var n = normBday(ev.target.value); if (n) ev.target.value = n; } });
       } else {
         input = el("input", { id: id, name: f.id, type: "text", required: f.required });
       }
@@ -172,7 +197,7 @@
     function submit(ev) {
       ev.preventDefault();
       var form = ev.target, fd = new FormData(form), answers = {};
-      (state.info.fields || []).forEach(function (f) { var v = fd.get(f.id); if (v !== null && v !== "") answers[f.id] = v; });
+      (state.info.fields || []).forEach(function (f) { var v = fd.get(f.id); if (v !== null && v !== "") answers[f.id] = f.field_type === "birthday" ? (normBday(v) || v) : v; });
       var btn = form.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "Booking…";
       post({ action: "book", business: business, type: type, start: state.slot.start, timezone: clientTz,
         first_name: fd.get("first_name"), last_name: fd.get("last_name"), email: fd.get("email"), phone: fd.get("phone"), coupon: (fd.get("coupon") || "").trim(), answers: answers })
