@@ -147,7 +147,7 @@
           el("div", { class: "sbk-field" }, [el("label", { for: "sbk-email", text: "Email *" }), el("input", { id: "sbk-email", name: "email", type: "email", autocomplete: "email", required: true })]),
           el("div", { class: "sbk-field" }, [el("label", { for: "sbk-phone", text: "Phone *" }), el("input", { id: "sbk-phone", name: "phone", type: "tel", autocomplete: "tel", required: true })]),
         ]),
-        el("div", { class: "sbk-field sbk-coupon" }, [el("label", { for: "sbk-coupon", text: "Coupon code" }), el("input", { id: "sbk-coupon", name: "coupon", autocomplete: "off", autocapitalize: "characters", spellcheck: "false" })]),
+        info.type.price_cents ? el("div", { class: "sbk-field sbk-coupon" }, [el("label", { for: "sbk-coupon", text: "Coupon code" }), el("input", { id: "sbk-coupon", name: "coupon", autocomplete: "off", autocapitalize: "characters", spellcheck: "false" })]) : null,
       ].concat((info.fields || []).length ? [el("div", { class: "sbk-formhead" }, [
           el("h4", { text: (info.form && info.form.name) || "Client form" }),
           info.form && info.form.description ? el("p", { class: "sbk-small", text: info.form.description }) : null,
