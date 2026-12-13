@@ -31,7 +31,7 @@ GOOGLE_REVIEWS = ("https://www.google.com/maps/place/Selin+Ebeci+Hypnotherapy/@-
 ADOBE_FONTS_ID = "hfx0nru"
 
 NAV = [("About Selin", "/about"), ("The Method", "/method"), ("Packages", "/packages"),
-       ("Book Your Free Strategy Session", "/strategy"), ("Testimonials", "/testimonials"),
+       ("Book Your Free Strategy Session", "/strategy#book"), ("Testimonials", "/testimonials"),
        ("Speaking", "/speaking"), ("Blog", "/blog"), ("Free Guide", "/free-guide")]
 
 ICON = {
@@ -56,8 +56,8 @@ def header(current, minimal=False):
 </header>'''
     links = []
     for label, href in NAV:
-        cls = ' class="nav-cta"' if href == "/strategy" else ""
-        cur = ' aria-current="page"' if href == current else ""
+        cls = ' class="nav-cta"' if href.startswith("/strategy") else ""
+        cur = ' aria-current="page"' if href.split("#")[0] == current else ""
         links.append(f'<a href="{href}"{cls}{cur}>{label}</a>')
     return f'''<header class="site-header">
   <a class="name-left" href="/" aria-label="Selin Ebeci, home"><img src="/assets/brand/selin.svg" alt="Selin" width="1017" height="672"></a>
