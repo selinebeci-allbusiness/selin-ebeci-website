@@ -190,7 +190,11 @@ function emailShell(biz: any, inner: string) {
 <div style="padding:28px;color:${text};font-size:16px;line-height:1.65">${inner.replaceAll("{{accent}}", accent).replaceAll("{{text}}", text)}${signature(biz)}</div>
 </div></div>`;
 }
-function confirmationHtml(biz: any, type: any, first: string, when: string, video: string | null, token: string, verb: "confirmed" | "rescheduled") {
+function confirmationHtml(biz: any, type: any, first: string, startsAt: string, tz: string, video: string | null, token: string, verb: "confirmed" | "rescheduled") {
+  const when = fmtWhen(startsAt, tz);
+  const noticeMinutes = type.cancel_notice_minutes ?? 1440;
+  const deadline = fmtWhen(new Date(Date.parse(startsAt) - mins(noticeMinutes)).toISOString(), tz);
+  const notice = noticeMinutes === 1440 ? " (24 hours before the appointment)" : "";
   const br = biz.brand ?? {};
   const base = `${biz.website}/booking?token=${token}`;
   const btn = (br.button as string) ?? "#504D42", panel = (br.panel as string) ?? "#F3F5F6";
@@ -205,8 +209,9 @@ function confirmationHtml(biz: any, type: any, first: string, when: string, vide
 <p style="margin:0 0 2px;font-family:Georgia,'Times New Roman',serif;font-size:21px">${esc(when)}</p>
 <p style="margin:0 0 12px;font-size:14px">${esc(type.name)} · ${esc(String(type.duration_minutes))} minutes</p>
 ${video ? `<p style="margin:0 0 12px">Join online: <a href="${esc(video)}" style="color:{{accent}}">${esc(video)}</a></p>` : (type.google_meet ? `<p style="margin:0 0 12px;font-size:14px">Your Google Meet link will be added to your calendar invite.</p>` : "")}
-<div>${b(base + "&do=reschedule", "Reschedule", true)}${b(base + "&do=cancel", "Cancel", false)}</div>
-<p style="margin:4px 0 0;font-size:13px;opacity:.8">You can reschedule or cancel up to 24 hours before, right from this email. No login needed.</p>
+<div>${b(base + "&do=reschedule", "Reschedule appointment", true)}${b(base + "&do=cancel", "Cancel", false)}</div>
+<p style="margin:4px 0 8px;font-size:13px"><strong>Deadline to reschedule or cancel online: ${esc(deadline)}</strong>${notice}.</p>
+<p style="margin:0;font-size:13px">To reschedule, choose a new time and confirm it on your booking page. Your appointment stays booked until you confirm a change. If the deadline has passed, contact Selin directly.</p>
 </div>`;
   const meetHtml = video ? `<a href="${esc(video)}" style="color:{{accent}}">${esc(video)}</a>` : "it will be on your calendar invite";
   return emailShell(biz, (intro + box + (tpl.details_html ?? "")).replaceAll("{{first_name}}", esc(first)).replaceAll("{{video_link}}", meetHtml));
@@ -539,7 +544,7 @@ async function handleBook(body: any) {
   const meet = await googleCreate(booking, type, biz, { first, last, email, phone });
   if (meet) booking.video_link = meet;
   const when = fmtWhen(booking.starts_at, body.timezone || tz);
-  const html = confirmationHtml(biz, type, first, when, booking.video_link, booking.manage_token, "confirmed");
+  const html = confirmationHtml(biz, type, first, booking.starts_at, body.timezone || tz, booking.video_link, booking.manage_token, "confirmed");
   await notify(booking.id, client.id, "confirmation", email, `Confirmed: ${type.name}, ${when}`, html, biz, !adminTo(biz), icsInvite("REQUEST", booking, type, biz, { name: `${first} ${last}`, email }));
   await confirmSms(booking, client.id, type, biz, first, phone, body.timezone || tz);
   if (adminTo(biz)) await notify(booking.id, client.id, "admin_alert", adminTo(biz)!, `New booking: ${first} ${last}, ${when}`,
@@ -633,7 +638,7 @@ async function handleCreditBook(body: any, ctx: NonNullable<Awaited<ReturnType<t
   const meet = await googleCreate(booking, type, biz, { first: c.first_name, last: c.last_name ?? "", email: c.email, phone: c.phone });
   if (meet) booking.video_link = meet;
   const when = fmtWhen(booking.starts_at, clientTz || tz);
-  const html = confirmationHtml(biz, type, c.first_name, when, booking.video_link, booking.manage_token, "confirmed");
+  const html = confirmationHtml(biz, type, c.first_name, booking.starts_at, clientTz || tz, booking.video_link, booking.manage_token, "confirmed");
   await notify(booking.id, c.id, "confirmation", c.email, `Confirmed: ${type.name}, ${when}`, html, biz, !adminTo(biz), icsInvite("REQUEST", booking, type, biz, { name, email: c.email }));
   await confirmSms(booking, c.id, type, biz, c.first_name, c.phone ?? "", clientTz || tz);
   const left = cr.sessions_total - cr.sessions_used - 1;
@@ -705,7 +710,7 @@ async function handleReschedule(token: string, newStart: string, newTz?: string)
   const c: any = b.clients, biz = ctx.biz;
   if (newTz) { b.client_timezone = newTz; await sb.from("clients").update({ timezone: newTz }).eq("id", b.client_id); }
   const when = fmtWhen(new Date(s).toISOString(), b.client_timezone || tz);
-  const reHtml = confirmationHtml(biz, t, c.first_name, when, b.video_link, b.manage_token, "rescheduled");
+  const reHtml = confirmationHtml(biz, t, c.first_name, new Date(s).toISOString(), b.client_timezone || tz, b.video_link, b.manage_token, "rescheduled");
   await notify(b.id, b.client_id, "reschedule", c.email, `Rescheduled: ${t.name}, ${when}`, reHtml, biz, !adminTo(biz), icsInvite("REQUEST", { ...b, starts_at: new Date(s).toISOString(), ends_at: new Date(e).toISOString() }, t, biz, { name: `${c.first_name} ${c.last_name ?? ""}`.trim(), email: c.email }));
   if (adminTo(biz)) await notify(b.id, b.client_id, "admin_alert", adminTo(biz)!, `Rescheduled: ${c.first_name} ${c.last_name ?? ""}, ${fmtWhen(new Date(s).toISOString(), tz)}`,
     alertHtml(`<p style="margin:0">${esc(c.first_name)} ${esc(c.last_name ?? "")} (${esc(c.email)}) moved their ${esc(t.name)} from ${esc(fmtWhen(oldStart, tz))} to <strong>${esc(fmtWhen(new Date(s).toISOString(), tz))}</strong>.</p>`, reHtml), biz);
