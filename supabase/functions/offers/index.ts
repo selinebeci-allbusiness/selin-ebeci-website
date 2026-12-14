@@ -1,6 +1,6 @@
 // Offers after a free strategy session.
 //   POST {action:"attendance", booking_id, attended:true|false}  (admin, Authorization: Bearer <user JWT>)
-//        -> sets the booking to completed / no_show. When attended on a free session, emails the offers once.
+//        -> sets the booking to completed / no_show. When attended on a free session, emails the offers and sends a follow-up SMS once.
 //   POST {action:"resend_offers", booking_id}                      (admin) -> sends the offers email again
 //   GET  ?action=offer&t=<token>                                    -> client's first name, options, current choice
 //   POST {action:"choose", t, choice}                               -> saves the client's choice
@@ -100,13 +100,71 @@ async function sendEmail(to: string, subject: string, html: string, biz: any) {
   return { sent: true };
 }
 
+// A stable notification ID claims this booking's SMS before contacting ClickSend.
+async function attendanceSmsId(bookingId: string) {
+  const key = new TextEncoder().encode("offers:attendance-sms:" + bookingId);
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", key));
+  const hex = Array.from(bytes.slice(0, 16), (n) => n.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
+
+function smsNumber(raw: string | null) {
+  const number = String(raw ?? "").replace(/[^+\d]/g, "");
+  const normalized = number.startsWith("+") ? number
+    : number.startsWith("00") ? "+" + number.slice(2)
+    : number.startsWith("61") ? "+" + number
+    : number.startsWith("0") ? "+61" + number.slice(1)
+    : number ? "+61" + number : "";
+  return /^\+[1-9]\d{7,14}$/.test(normalized) ? normalized : "";
+}
+
+async function sendAttendanceSms(bookingId: string, clientId: string, phone: string | null, biz: any) {
+  const id = await attendanceSmsId(bookingId);
+  const { error: claimError } = await sb.from("notifications").insert({
+    id, booking_id: bookingId, client_id: clientId, channel: "sms", kind: "follow_up", status: "queued",
+  });
+  if (claimError) {
+    if (claimError.code === "23505") return "already_recorded";
+    console.error("Could not register the attendance SMS", claimError.code);
+    return "failed";
+  }
+  const to = smsNumber(phone);
+  const username = Deno.env.get("CLICKSEND_USERNAME");
+  const apiKey = Deno.env.get("CLICKSEND_API_KEY");
+  const from = biz?.brand?.sms_from || Deno.env.get("SMS_FROM");
+  const message = "Hi, it's Selin. It was lovely meeting you today. I've just emailed you the follow-up details from our session. If you don't see the email in your inbox, it might have gone to your Spam or Promotions folder. If you have any questions, just reply here.";
+  let status = "skipped";
+  let error: string | null = !to ? "No valid mobile number on file." : "ClickSend credentials are not configured.";
+  if (to && username && apiKey) {
+    try {
+      const response = await fetch("https://rest.clicksend.com/v3/sms/send", {
+        method: "POST",
+        headers: { Authorization: "Basic " + btoa(`${username}:${apiKey}`), "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: [{ source: "attendance", to, body: message, ...(from ? { from } : {}) }] }),
+      });
+      const result = await response.json().catch(() => null);
+      const messageStatus = result?.data?.messages?.[0]?.status;
+      if (!response.ok || messageStatus !== "SUCCESS") throw new Error(`ClickSend rejected the message (HTTP ${response.status}, ${messageStatus ?? "no message status"}).`);
+      status = "sent";
+      error = null;
+    } catch (cause) {
+      status = "failed";
+      error = cause instanceof Error ? cause.message : "ClickSend request failed.";
+    }
+  }
+  const { error: logError } = await sb.from("notifications")
+    .update({ status, error, ...(status === "sent" ? { sent_at: new Date().toISOString() } : {}) }).eq("id", id);
+  if (logError) console.error("Could not record the attendance SMS result", logError.code);
+  return status;
+}
+
 async function activeOptions() {
   const { data } = await sb.from("offer_options").select("slug,option_number,option_title,option_subtitle,label,price_label,description,sort_order").eq("is_active", true).order("sort_order");
   return data ?? [];
 }
 
-async function sendOffers(bookingId: string) {
-  const { data: b } = await sb.from("bookings").select("id,client_id,clients(first_name,email)").eq("id", bookingId).single();
+async function sendOffers(bookingId: string, sendFollowUpSms = false) {
+  const { data: b } = await sb.from("bookings").select("id,client_id,clients(first_name,email,phone)").eq("id", bookingId).single();
   const c: any = b?.clients;
   if (!b || !c?.email) return { error: "This client has no email address." };
   const { data: biz } = await sb.from("businesses").select("*").eq("slug", OFFER_BUSINESS).single();
@@ -123,7 +181,8 @@ async function sendOffers(bookingId: string) {
     }
     await sb.from("notifications").update({ status: "sent", sent_at: new Date().toISOString() }).eq("id", n!.id);
     ({ data: offer } = await sb.from("client_offers").update({ sent_at: new Date().toISOString() }).eq("id", offer!.id).select("*").single());
-    return { sent: true, offer };
+    const sms = sendFollowUpSms ? await sendAttendanceSms(b.id, b.client_id, c.phone, biz) : undefined;
+    return { sent: true, offer, sms };
   } catch (e) {
     await sb.from("notifications").update({ status: "failed", error: String(e) }).eq("id", n!.id);
     return { error: "The offers email failed to send: " + String(e), offer };
@@ -140,7 +199,7 @@ async function handleAttendance(bookingId: string, attended: boolean) {
   let offers: unknown = null;
   if (attended && free) {
     const { data: existing } = await sb.from("client_offers").select("sent_at").eq("booking_id", b.id).maybeSingle();
-    offers = existing?.sent_at ? { already_sent: true } : await sendOffers(b.id);
+    offers = existing?.sent_at ? { already_sent: true } : await sendOffers(b.id, true);
   }
   const { data: offer } = await sb.from("client_offers").select("token,choice,chosen_at,sent_at").eq("booking_id", b.id).maybeSingle();
   return json({ ok: true, status: attended ? "completed" : "no_show", offers, offer });
