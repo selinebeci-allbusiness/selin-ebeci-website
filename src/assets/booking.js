@@ -393,6 +393,8 @@
           ]),
         ]);
       }
+      var attendanceRecorded = b.status === "completed" || b.status === "no_show";
+      var futureSessionWithOutcome = attendanceRecorded && Date.parse(b.starts_at) > Date.now();
       if (!notice && (want === "reschedule" || want === "cancel")) {
         if (b.can_cancel) {
           if (want === "reschedule") showReschedule();
@@ -401,7 +403,11 @@
           el("p", { class: "sbk-status", role: "status", text: "This appointment has already been cancelled." }),
           contact(),
         ]));
-        else if (b.status === "confirmed") showChangeClosed(want);
+        else if (b.status === "confirmed" || (futureSessionWithOutcome && changeDeadline().getTime() <= Date.now())) showChangeClosed(want);
+        else if (attendanceRecorded) render(summary().concat([
+          el("p", { class: "sbk-status", role: "status", text: "This appointment is marked " + (b.status === "completed" ? "Attended" : "No show") + ". Contact Selin directly to change it." }),
+          contact(),
+        ]));
         else showMain();
       } else showMain();
     }).catch(function (e) { render([el("p", { class: "sbk-error", text: e.message }), contact()]); });
