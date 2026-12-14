@@ -293,12 +293,25 @@
   function Manage(root, notice) {
     root.classList.add("sbk");
     var params = new URLSearchParams(location.search), token = params.get("token"), want = params.get("do");
-    function render(nodes) { root.innerHTML = ""; nodes.forEach(function (n) { if (n) root.appendChild(n); }); }
+    var clientDetails = null;
+    function render(nodes) {
+      root.innerHTML = "";
+      if (clientDetails) root.appendChild(clientDetails);
+      nodes.forEach(function (n) { if (n) root.appendChild(n); });
+    }
     function contact() { return el("p", { class: "sbk-small" }, ["Need help? Call ", el("a", { href: "tel:+61466480926", text: "0466 480 926" }), " or email ", el("a", { href: "mailto:hello@selinebeci.com", text: "hello@selinebeci.com" }), "."]); }
     if (!token) return render([el("p", { class: "sbk-error", text: "This link is missing its booking code. Please use the link in your confirmation email." })]);
     render([el("p", { class: "sbk-status", text: "Loading your booking…" })]);
     get({ action: "booking", token: token }).then(function (r) {
       var b = r.booking, at = b.appointment_types || {}, biz = b.businesses || {}, canceled = b.status === "canceled";
+      var client = b.client || {};
+      if (client.first_name || client.email) {
+        clientDetails = el("p", { class: "sbk-small" }, [
+          client.first_name ? el("strong", { text: "Hi " + client.first_name + "," }) : null,
+          client.first_name && client.email ? el("br") : null,
+          client.email ? el("span", { text: "Email on this booking: " + client.email }) : null,
+        ]);
+      }
       if (!savedTz && validTz(b.client_timezone)) clientTz = b.client_timezone;
       function summary() {
         return [
