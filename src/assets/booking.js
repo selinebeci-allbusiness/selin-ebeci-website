@@ -333,6 +333,23 @@
           ]),
         ]));
       }
+      function changeDeadline() {
+        return new Date(Date.parse(b.starts_at) - (at.cancel_notice_minutes == null ? 1440 : at.cancel_notice_minutes) * 60000);
+      }
+      function showChangeClosed(action) {
+        var rescheduling = action === "reschedule";
+        var deadline = fmt(changeDeadline().toISOString(), LONG);
+        var closed = rescheduling ? "Online rescheduling is closed" : "Online cancellation is closed";
+        var cutoffMessage = rescheduling ? "The online rescheduling deadline was " : "The online cancellation deadline was ";
+        var help = rescheduling ? "To request a change, contact Selin directly." : "To request a late cancellation, contact Selin directly.";
+        render([
+          el("h3", { text: closed }),
+          el("p", {}, [at.name || "Your appointment", " · ", fmt(b.starts_at, LONG)]),
+          el("p", { class: "sbk-error", role: "status", text: "Your appointment is still booked. " + cutoffMessage + deadline + "." }),
+          el("p", { class: "sbk-small", text: help }),
+          contact(),
+        ]);
+      }
       function showReschedule(err) {
         render([el("p", { class: "sbk-status", text: "Loading available times…" })]);
         get({ action: "slots", business: biz.slug, type: at.slug, days: 7 }).then(function (sl) {
@@ -342,6 +359,7 @@
             el("span", { class: "label", text: "Reschedule" }),
             el("p", { class: "sbk-small", text: "Currently booked: " + fmt(b.starts_at, LONG) }),
             el("div", { class: "sbk-head" }, [el("h3", { text: "Choose a new time" }), tzLine(function () { showReschedule(); })]),
+            el("p", { class: "sbk-small", text: "Confirm any change before " + fmt(changeDeadline().toISOString(), LONG) + ". Your current time stays booked until you confirm a new one." }),
             slots.length ? weekView(slots, confirmMove) : el("p", { text: "There are no other times available this week." }),
             el("div", { class: "sbk-actions" }, [el("button", { type: "button", class: "sbk-link", text: "Keep my current time", onclick: showMain })]),
           ]);
@@ -362,23 +380,16 @@
           ]),
         ]);
       }
-      if (!notice && b.can_cancel && want === "reschedule") showReschedule();
-      else if (!notice && want === "cancel") {
-        if (b.can_cancel) showCancel();
-        else if (canceled) render(summary().concat([
+      if (!notice && (want === "reschedule" || want === "cancel")) {
+        if (b.can_cancel) {
+          if (want === "reschedule") showReschedule();
+          else showCancel();
+        } else if (canceled) render(summary().concat([
           el("p", { class: "sbk-status", role: "status", text: "This appointment has already been cancelled." }),
           contact(),
         ]));
-        else if (b.status === "confirmed") {
-          var cutoff = new Date(Date.parse(b.starts_at) - (at.cancel_notice_minutes == null ? 1440 : at.cancel_notice_minutes) * 60000);
-          render([
-            el("h3", { text: "Online cancellation is closed" }),
-            el("p", {}, [at.name || "Your appointment", " · ", fmt(b.starts_at, LONG)]),
-            el("p", { class: "sbk-error", role: "status", text: "Your appointment is still booked. The online cancellation deadline was " + fmt(cutoff.toISOString(), LONG) + "." }),
-            el("p", { class: "sbk-small", text: "To request a late cancellation, contact Selin directly." }),
-            contact(),
-          ]);
-        } else showMain();
+        else if (b.status === "confirmed") showChangeClosed(want);
+        else showMain();
       } else showMain();
     }).catch(function (e) { render([el("p", { class: "sbk-error", text: e.message }), contact()]); });
   }
