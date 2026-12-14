@@ -97,7 +97,7 @@ async function computeSlots(ctx: NonNullable<Awaited<ReturnType<typeof loadType>
   const rangeEnd = zoned(addDays(to, 1), "00:00", tz).toISOString();
   const [{ data: bookings }, { data: blocks }] = await Promise.all([
     sb.from("bookings").select("id, blocked_start, blocked_end, status, hold_expires_at, appointment_type_id, starts_at")
-      .in("status", ["held", "pending_payment", "confirmed"]).lt("blocked_start", rangeEnd).gt("blocked_end", rangeStart),
+      .in("status", ["held", "pending_payment", "confirmed", "completed", "no_show"]).lt("blocked_start", rangeEnd).gt("blocked_end", rangeStart),
     sb.from("blocks").select("starts_at, ends_at").lt("starts_at", rangeEnd).gt("ends_at", rangeStart),
   ]);
   const busy: [number, number][] = [
