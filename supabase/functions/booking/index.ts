@@ -648,12 +648,14 @@ async function handleCreditBook(body: any, ctx: NonNullable<Awaited<ReturnType<t
 }
 
 async function handleGetBooking(token: string) {
-  const { data: b } = await sb.from("bookings").select("id, starts_at, ends_at, status, video_link, client_timezone, appointment_types(name, slug, cancel_notice_minutes), businesses(name, slug, website, phone, email)")
+  const { data: b } = await sb.from("bookings").select("id, starts_at, ends_at, status, video_link, client_timezone, client:clients(first_name, email), appointment_types(name, slug, cancel_notice_minutes), businesses(name, slug, website, phone, email)")
     .eq("manage_token", token).maybeSingle();
   if (!b) return json({ error: "Booking not found" }, 404);
   const at: any = b.appointment_types;
   const canCancel = b.status === "confirmed" && Date.parse(b.starts_at) - Date.now() > mins(at?.cancel_notice_minutes ?? 1440);
-  return json({ booking: { ...b, can_cancel: canCancel } });
+  const response = json({ booking: { ...b, can_cancel: canCancel } });
+  response.headers.set("Cache-Control", "private, no-store");
+  return response;
 }
 
 async function handleCancel(token: string, reason?: string) {
