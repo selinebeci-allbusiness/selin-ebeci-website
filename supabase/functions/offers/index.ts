@@ -205,6 +205,37 @@ async function handleAttendance(bookingId: string, attended: boolean) {
   return json({ ok: true, status: attended ? "completed" : "no_show", offers, offer });
 }
 
+function packageIsFullyBooked(credit: { sessions_total: number | null; sessions_used: number } | null) {
+  return !!credit?.sessions_total && credit.sessions_total > 0 && credit.sessions_used >= credit.sessions_total;
+}
+
+async function handleRenewalOffer(code: string) {
+  if (!UUID.test(code)) return json({ error: "This package link isn't valid." }, 404);
+  const { data: credit, error: lookupError } = await sb.from("client_credits")
+    .select("id,client_id,sessions_total,sessions_used").eq("code", code).maybeSingle();
+  if (lookupError) return json({ error: "Couldn't load your package. Please try again." }, 500);
+  if (!credit) return json({ error: "This package link isn't valid." }, 404);
+  if (!packageIsFullyBooked(credit)) return json({ error: "You still have sessions to book in this package." }, 409);
+
+  const { error: writeError } = await sb.from("client_offers")
+    .upsert({ renewal_credit_id: credit.id, client_id: credit.client_id }, { onConflict: "renewal_credit_id", ignoreDuplicates: true });
+  if (writeError) return json({ error: "Couldn't load purchase options. Please try again." }, 500);
+  const { data: offer, error: offerError } = await sb.from("client_offers")
+    .select("id, token, paid_at").eq("renewal_credit_id", credit.id).single();
+  if (offerError || !offer) return json({ error: "Couldn't load purchase options. Please try again." }, 500);
+
+  const response = offer.paid_at
+    ? json({ paid: true, book_url: await bookUrl(offer.id), next_url: `/next-steps/?t=${offer.token}` })
+    : json({
+      next_url: `/next-steps/?t=${offer.token}`,
+      options: (await activeOptions()).filter((option) => PLANS[option.slug]).map((option) => ({
+        slug: option.slug, label: option.label, price: PLANS[option.slug].summary,
+      })),
+    });
+  response.headers.set("Cache-Control", "private, no-store");
+  return response;
+}
+
 async function handleGetOffer(token: string) {
   if (!UUID.test(token)) return json({ error: "This link isn't valid." }, 404);
   const { data: o } = await sb.from("client_offers").select("id,choice,paid_at,clients(first_name)").eq("token", token).maybeSingle();
@@ -227,9 +258,15 @@ async function handleCheckout(token: string, choice: string) {
   if (!UUID.test(token)) return json({ error: "This link isn't valid." }, 404);
   if (!PLANS[choice]) return json({ error: "Please choose an option first." }, 400);
   if (!stripeReady()) return json({ error: "Online payment isn't switched on yet. Please contact hello@selinebeci.com to book." }, 503);
-  const { data: o } = await sb.from("client_offers").select("id,paid_at,clients(email,stripe_customer_id)").eq("token", token).maybeSingle();
+  const { data: o } = await sb.from("client_offers")
+    .select("id,paid_at,renewal_credit_id,renewal:client_credits(sessions_total,sessions_used),clients(email,stripe_customer_id)")
+    .eq("token", token).maybeSingle();
   if (!o) return json({ error: "This link isn't valid." }, 404);
   if (o.paid_at) return json({ error: "You've already booked and paid. Selin will be in touch." }, 409);
+  if (o.renewal_credit_id && !packageIsFullyBooked(o.renewal as any))
+    return json({ error: "You have sessions available again. Open your Book Sessions link to schedule them." }, 409);
+  if (o.renewal_credit_id && !(await activeOptions()).some((option) => option.slug === choice))
+    return json({ error: "That purchase option is no longer available. Please choose a different option." }, 400);
   await sb.from("client_offers").update({ choice, chosen_at: new Date().toISOString() }).eq("id", o.id);
   const c: any = o.clients;
   const { data: biz } = await sb.from("businesses").select("website").eq("slug", OFFER_BUSINESS).single();
@@ -325,6 +362,7 @@ Deno.serve(async (req) => {
     }
     if (req.method === "POST") {
       const body = await req.json();
+      if (body.action === "renewal_offer") return handleRenewalOffer(String(body.c ?? ""));
       if (body.action === "choose") return handleChoose(String(body.t ?? ""), String(body.choice ?? ""));
       if (body.action === "checkout") return handleCheckout(String(body.t ?? ""), String(body.choice ?? ""));
       if (body.action === "confirm") return handleConfirm(String(body.t ?? ""), String(body.session_id ?? ""));
