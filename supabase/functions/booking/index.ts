@@ -658,15 +658,43 @@ async function handleGetBooking(token: string) {
   return response;
 }
 
-async function handleCancel(token: string, reason?: string) {
+// Admin actions use the caller's Supabase session, never a client booking link.
+async function canManageBookings(req: Request) {
+  const auth = req.headers.get("Authorization");
+  if (!auth?.startsWith("Bearer ")) return false;
+  const { data: { user }, error } = await sb.auth.getUser(auth.slice(7));
+  if (error || !user) return false;
+  const { data } = await sb.from("admin_users").select("user_id").eq("user_id", user.id).maybeSingle();
+  return !!data;
+}
+
+const ADMIN_MANAGE_STATUSES = ["confirmed", "completed", "no_show", "pending_payment"];
+
+function adminStart(value: string) {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(value);
+  if (!match) return null;
+  const tz = "Australia/Sydney";
+  const start = zoned(match[1], match[2], tz);
+  if (!Number.isFinite(start.getTime())) return null;
+  const time = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const matches = (date: Date) => localDate(date, tz) === match[1] && time.format(date) === match[2];
+  if (!matches(start) || [60, -60].some((offset) => matches(new Date(start.getTime() + mins(offset))))) return null;
+  return start;
+}
+
+async function handleCancel(identifier: string, reason?: string, admin = false) {
   const { data: b } = await sb.from("bookings").select("*, appointment_types(name, cancel_notice_minutes), businesses(name, email, website, phone, brand), clients(first_name, email)")
-    .eq("manage_token", token).maybeSingle();
+    .eq(admin ? "id" : "manage_token", identifier).maybeSingle();
   if (!b) return json({ error: "Booking not found" }, 404);
   if (b.status === "canceled") return json({ ok: true, already: true });
   const at: any = b.appointment_types;
-  if (b.status !== "confirmed" || Date.parse(b.starts_at) - Date.now() <= mins(at?.cancel_notice_minutes ?? 1440))
-    return json({ error: "This booking can no longer be cancelled online. Please contact Selin directly." }, 400);
-  await sb.from("bookings").update({ status: "canceled", canceled_at: new Date().toISOString(), cancel_reason: reason ?? "Cancelled by client online" }).eq("id", b.id);
+  if (admin ? !ADMIN_MANAGE_STATUSES.includes(b.status)
+    : b.status !== "confirmed" || Date.parse(b.starts_at) - Date.now() <= mins(at?.cancel_notice_minutes ?? 1440))
+    return json({ error: admin ? "This booking cannot be cancelled in its current state." : "This booking can no longer be cancelled online. Please contact Selin directly." }, 400);
+  const { data: updated, error } = await sb.from("bookings").update({
+    status: "canceled", canceled_at: new Date().toISOString(), cancel_reason: reason ?? (admin ? "Cancelled by Selin in the admin calendar" : "Cancelled by client online"),
+  }).eq("id", b.id).eq("status", b.status).eq("starts_at", b.starts_at).select("id").maybeSingle();
+  if (error || !updated) return json({ error: "The appointment changed. Refresh it before trying again." }, 409);
   await googleCancel(b.google_event_id);
   const c: any = b.clients, biz: any = b.businesses;
   let again = `<a href="${esc(biz.website)}/strategy#book" style="color:{{accent}}">${esc(biz.website.replace("https://", ""))}/strategy</a>`;
@@ -678,44 +706,65 @@ async function handleCancel(token: string, reason?: string) {
     back = `<p style="margin:0 0 10px">This session has gone back into your package, so you can book it again.</p>`;
   }
   const cancelHtml = emailShell(biz, `<p style="margin:0 0 10px">Hello beautiful soul,</p><p style="margin:0 0 10px">Your ${esc(at.name)} on <strong>${esc(fmtWhen(b.starts_at, b.client_timezone || "Australia/Sydney"))}</strong> has been cancelled.</p>${back}<p style="margin:0 0 10px">If you'd like to book another time, you can do so here: ${again}</p>`);
-  await notify(b.id, b.client_id, "cancellation", c.email, `Cancelled: ${at.name}`, cancelHtml, biz, !adminTo(biz), icsInvite("CANCEL", b, at, biz, { name: c.first_name, email: c.email }));
-  if (adminTo(biz)) await notify(b.id, b.client_id, "admin_alert", adminTo(biz)!, `Booking cancelled: ${c.first_name}`, alertHtml(`<p style="margin:0">${esc(c.first_name)} (${esc(c.email)}) cancelled ${esc(at.name)} on ${esc(fmtWhen(b.starts_at, "Australia/Sydney"))}.</p>`, cancelHtml), biz);
+  if (c.email) await notify(b.id, b.client_id, "cancellation", c.email, `Cancelled: ${at.name}`, cancelHtml, biz, !adminTo(biz), icsInvite("CANCEL", b, at, biz, { name: c.first_name, email: c.email }));
+  if (adminTo(biz)) await notify(b.id, b.client_id, "admin_alert", adminTo(biz)!, `Booking cancelled: ${c.first_name}`, alertHtml(`<p style="margin:0">${admin ? "Selin cancelled the appointment for " : ""}${esc(c.first_name)} (${esc(c.email)})${admin ? ": " : " cancelled "}${esc(at.name)} on ${esc(fmtWhen(b.starts_at, "Australia/Sydney"))}.</p>`, cancelHtml), biz);
   return json({ ok: true });
 }
 
-async function handleReschedule(token: string, newStart: string, newTz?: string) {
-  const { data: b } = await sb.from("bookings").select("*, appointment_types(slug, name, cancel_notice_minutes), businesses(slug), clients(first_name, last_name, email)")
-    .eq("manage_token", token).maybeSingle();
+async function handleReschedule(identifier: string, newStart: string, newTz?: string, admin = false) {
+  const joined = admin
+    ? "*, appointment_types(*), businesses(*), clients(first_name, last_name, email)"
+    : "*, appointment_types(slug, name, cancel_notice_minutes), businesses(slug), clients(first_name, last_name, email)";
+  const { data } = await sb.from("bookings").select(joined).eq(admin ? "id" : "manage_token", identifier).maybeSingle();
+  const b: any = data;
   if (!b) return json({ error: "Booking not found" }, 404);
   const at: any = b.appointment_types;
-  if (b.status !== "confirmed" || Date.parse(b.starts_at) - Date.now() <= mins(at?.cancel_notice_minutes ?? 1440))
-    return json({ error: "This booking can no longer be changed online. Please contact Selin directly." }, 400);
-  const ctx = await loadType((b.businesses as any).slug, at.slug);
-  if (!ctx) return json({ error: "This session type is no longer available" }, 400);
-  const start = new Date(newStart);
-  if (isNaN(start.getTime())) return json({ error: "Invalid time" }, 400);
-  const tz = ctx.calendars[0]?.timezone ?? "Australia/Sydney";
-  const { slots } = await computeSlots(ctx, localDate(start, tz), 1, b.id);
-  const slot = slots.find((s) => s.start === start.toISOString());
-  if (!slot) return json({ error: "Sorry, that time has just been taken. Please choose another." }, 409);
-  const t = ctx.type, s = start.getTime(), e = s + mins(t.duration_minutes);
+  if (admin ? !ADMIN_MANAGE_STATUSES.includes(b.status)
+    : b.status !== "confirmed" || Date.parse(b.starts_at) - Date.now() <= mins(at?.cancel_notice_minutes ?? 1440))
+    return json({ error: admin ? "This booking cannot be rescheduled in its current state." : "This booking can no longer be changed online. Please contact Selin directly." }, 400);
+  if (admin && b.class_session_id) return json({ error: "This booking is part of a class. Move the class to change its time." }, 400);
+  const start = admin ? adminStart(newStart) : new Date(newStart);
+  if (!start || !Number.isFinite(start.getTime()))
+    return json({ error: admin ? "Choose a valid, unambiguous Sydney date and time." : "Invalid time" }, 400);
+  if (admin && start.getTime() === Date.parse(b.starts_at)) return json({ error: "Choose a different date or time." }, 400);
+
+  const ctx = admin ? null : await loadType(b.businesses.slug, at.slug);
+  if (!admin && !ctx) return json({ error: "This session type is no longer available" }, 400);
+  const t = ctx?.type ?? at, biz = ctx?.biz ?? b.businesses;
+  const tz = ctx?.calendars[0]?.timezone ?? "Australia/Sydney";
+  let calendarId = b.calendar_id;
+  if (ctx) {
+    const { slots } = await computeSlots(ctx, localDate(start, tz), 1, b.id);
+    const slot = slots.find((s) => s.start === start.toISOString());
+    if (!slot) return json({ error: "Sorry, that time has just been taken. Please choose another." }, 409);
+    calendarId = slot.calendar_id;
+  }
   const oldStart = b.starts_at;
-  const { error } = await sb.from("bookings").update({
-    starts_at: new Date(s).toISOString(), ends_at: new Date(e).toISOString(), calendar_id: slot.calendar_id,
-    blocked_start: new Date(s - mins(t.padding_before_minutes ?? 0)).toISOString(),
-    blocked_end: new Date(e + mins(t.padding_after_minutes ?? 0)).toISOString(),
-    internal_notes: [b.internal_notes, `Rescheduled by client from ${oldStart}`].filter(Boolean).join("\n"),
+  const duration = admin ? Date.parse(b.ends_at) - Date.parse(oldStart) : mins(t.duration_minutes);
+  const before = admin ? Date.parse(oldStart) - Date.parse(b.blocked_start) : mins(t.padding_before_minutes ?? 0);
+  const after = admin ? Date.parse(b.blocked_end) - Date.parse(b.ends_at) : mins(t.padding_after_minutes ?? 0);
+  const s = start.getTime(), e = s + duration;
+  const { data: updated, error } = await sb.from("bookings").update({
+    starts_at: start.toISOString(), ends_at: new Date(e).toISOString(), calendar_id: calendarId,
+    blocked_start: new Date(s - before).toISOString(), blocked_end: new Date(e + after).toISOString(),
+    internal_notes: [b.internal_notes, `Rescheduled by ${admin ? "Selin" : "client"} from ${oldStart}`].filter(Boolean).join("\n"),
+    ...(admin ? { allow_overlap: false } : {}),
     ...(newTz ? { client_timezone: newTz } : {}),
-  }).eq("id", b.id);
-  if (error) return json({ error: "Sorry, that time has just been taken. Please choose another." }, 409);
+  }).eq("id", b.id).eq("status", b.status).eq("starts_at", oldStart).select("id").maybeSingle();
+  if (error) {
+    if (error.code === "23P01" || /TIME_BOOKED|TIME_BLOCKED|TIME_CLASS/.test(error.message))
+      return json({ error: "That time overlaps an appointment, class or block. Choose another time." }, 409);
+    return json({ error: "The appointment could not be rescheduled." }, 400);
+  }
+  if (!updated) return json({ error: "The appointment changed. Refresh it before trying again." }, 409);
   await googleMove(b.google_event_id, new Date(s).toISOString(), new Date(e).toISOString());
-  const c: any = b.clients, biz = ctx.biz;
+  const c: any = b.clients;
   if (newTz) { b.client_timezone = newTz; await sb.from("clients").update({ timezone: newTz }).eq("id", b.client_id); }
   const when = fmtWhen(new Date(s).toISOString(), b.client_timezone || tz);
   const reHtml = confirmationHtml(biz, t, c.first_name, new Date(s).toISOString(), b.client_timezone || tz, b.video_link, b.manage_token, "rescheduled");
-  await notify(b.id, b.client_id, "reschedule", c.email, `Rescheduled: ${t.name}, ${when}`, reHtml, biz, !adminTo(biz), icsInvite("REQUEST", { ...b, starts_at: new Date(s).toISOString(), ends_at: new Date(e).toISOString() }, t, biz, { name: `${c.first_name} ${c.last_name ?? ""}`.trim(), email: c.email }));
+  if (c.email) await notify(b.id, b.client_id, "reschedule", c.email, `Rescheduled: ${t.name}, ${when}`, reHtml, biz, !adminTo(biz), icsInvite("REQUEST", { ...b, starts_at: new Date(s).toISOString(), ends_at: new Date(e).toISOString() }, t, biz, { name: `${c.first_name} ${c.last_name ?? ""}`.trim(), email: c.email }));
   if (adminTo(biz)) await notify(b.id, b.client_id, "admin_alert", adminTo(biz)!, `Rescheduled: ${c.first_name} ${c.last_name ?? ""}, ${fmtWhen(new Date(s).toISOString(), tz)}`,
-    alertHtml(`<p style="margin:0">${esc(c.first_name)} ${esc(c.last_name ?? "")} (${esc(c.email)}) moved their ${esc(t.name)} from ${esc(fmtWhen(oldStart, tz))} to <strong>${esc(fmtWhen(new Date(s).toISOString(), tz))}</strong>.</p>`, reHtml), biz);
+    alertHtml(`<p style="margin:0">${admin ? "Selin moved the appointment for " : ""}${esc(c.first_name)} ${esc(c.last_name ?? "")} (${esc(c.email)})${admin ? ": " : " moved their "}${esc(t.name)} from ${esc(fmtWhen(oldStart, tz))} to <strong>${esc(fmtWhen(new Date(s).toISOString(), tz))}</strong>.</p>`, reHtml), biz);
   return json({ ok: true, booking: { start: new Date(s).toISOString(), end: new Date(e).toISOString() } });
 }
 
@@ -751,6 +800,14 @@ Deno.serve(async (req) => {
     }
     if (req.method === "POST") {
       const body = await req.json();
+      if (body.action === "admin_cancel" || body.action === "admin_reschedule") {
+        if (!(await canManageBookings(req))) return json({ error: "Admin access required." }, 403);
+        const id = String(body.booking_id ?? "");
+        if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return json({ error: "Invalid booking ID." }, 400);
+        return body.action === "admin_cancel"
+          ? handleCancel(id, undefined, true)
+          : handleReschedule(id, String(body.local_start ?? ""), undefined, true);
+      }
       if (body.action === "book") return handleBook(body);
       if (body.action === "cancel") return handleCancel(String(body.token ?? ""), body.reason);
       if (body.action === "reschedule") return handleReschedule(String(body.token ?? ""), String(body.start ?? ""), validTz(body.timezone) ? body.timezone : undefined);
