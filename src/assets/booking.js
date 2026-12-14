@@ -363,8 +363,23 @@
         ]);
       }
       if (!notice && b.can_cancel && want === "reschedule") showReschedule();
-      else if (!notice && b.can_cancel && want === "cancel") showCancel();
-      else showMain();
+      else if (!notice && want === "cancel") {
+        if (b.can_cancel) showCancel();
+        else if (canceled) render(summary().concat([
+          el("p", { class: "sbk-status", role: "status", text: "This appointment has already been cancelled." }),
+          contact(),
+        ]));
+        else if (b.status === "confirmed") {
+          var cutoff = new Date(Date.parse(b.starts_at) - (at.cancel_notice_minutes == null ? 1440 : at.cancel_notice_minutes) * 60000);
+          render([
+            el("h3", { text: "Online cancellation is closed" }),
+            el("p", {}, [at.name || "Your appointment", " · ", fmt(b.starts_at, LONG)]),
+            el("p", { class: "sbk-error", role: "status", text: "Your appointment is still booked. The online cancellation deadline was " + fmt(cutoff.toISOString(), LONG) + "." }),
+            el("p", { class: "sbk-small", text: "To request a late cancellation, contact Selin directly." }),
+            contact(),
+          ]);
+        } else showMain();
+      } else showMain();
     }).catch(function (e) { render([el("p", { class: "sbk-error", text: e.message }), contact()]); });
   }
 
