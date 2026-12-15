@@ -67,7 +67,7 @@ async function load() {
     sp.forEach(r => spots[r.session_id] = r.spots_left);
     if (firstDay > today) {
       $('notice').hidden = false;
-      $('notice').textContent = 'Classes start on ' + fmt(noonOf(firstDay), {weekday: 'long', day: 'numeric', month: 'long'}) + '. Bookings open 7 days before each class.';
+      $('notice').textContent = 'Classes start on ' + fmt(noonOf(firstDay), {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}) + '. Bookings open 7 days before each class.';
     }
   } catch (e) {
     weekStart = noonOf(today);
