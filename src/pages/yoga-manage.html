@@ -1,0 +1,85 @@
+<!-- {"title":"Change or cancel your class · Yoga with Selin","description":"Move your Coorabell yoga class to another day, or cancel it.","path":"/yoga/manage","hidden":true,"footer":"yoga"} -->
+
+<link rel="stylesheet" href="/assets/yoga.css">
+<style>
+.ym { max-width: 620px; padding-top: clamp(40px, 6vw, 80px); }
+.ym h1 { font-size: clamp(2rem, 4.4vw, 3rem); margin-bottom: 8px; }
+.ym .card { background: #fff; border-radius: 18px 0; padding: 20px 22px; margin: 18px 0; box-shadow: 0 10px 30px -22px rgba(77,73,83,.5); }
+.ym .card b { font-size: 18px; }
+.ym .row2 { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.ym .pick { display: grid; gap: 8px; margin-top: 10px; }
+.ym .pick button { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; background: #fff; border: 1.5px solid var(--line); border-radius: 12px 0; padding: 14px 16px; font: inherit; cursor: pointer; color: var(--ink); }
+.ym .pick button:hover { border-color: var(--tc); }
+.ym .pick button small { color: var(--muted); white-space: nowrap; }
+.ym .pick button[disabled] { opacity: .5; cursor: default; }
+</style>
+
+<section class="yt-section">
+  <div class="wrap yt ym">
+    <h1 id="mh">Your class</h1>
+    <p class="lead" id="ml">Loading your booking…</p>
+    <div id="mo"></div>
+  </div>
+</section>
+
+<script type="module">
+/* Private link from the booking email (?b=...): move the class to another day or cancel it, no login needed. */
+const SB_URL = 'https://tcglzmwtmkylvhrxxosg.supabase.co', SB_KEY = 'sb_publishable_RHOEkqHvd8CshT8TGewO9Q_Av9JtgDG';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TZ = 'Australia/Sydney';
+const day = iso => new Intl.DateTimeFormat('en-AU', {timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long'}).format(new Date(iso));
+const time = iso => new Intl.DateTimeFormat('en-AU', {timeZone: TZ, hour: 'numeric', minute: '2-digit'}).format(new Date(iso)).replace(' ', '').toLowerCase();
+const rpc = async (fn, args) => {
+  const r = await fetch(SB_URL + '/rest/v1/rpc/' + fn, {method: 'POST', headers: {apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY,
+    'Content-Type': 'application/json', 'Content-Profile': 'yoga', 'Accept-Profile': 'yoga'}, body: JSON.stringify(args)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.message || 'ERROR');
+  return j;
+};
+const ERR = {CLASS_FULL: 'Sorry, that class has just filled up. Please pick another one.', ALREADY_BOOKED: 'You are already booked into that class.',
+  CLASS_STARTED: 'This class has already started.', TOO_FAR_AHEAD: 'That class is not open for booking yet.', NOT_BOOKED: 'This booking has already been changed or cancelled.'};
+let token = new URLSearchParams(location.search).get('b') || '';
+const ADDRESS = 'Coorabell Hall, 565 Coolamon Scenic Drive, Coorabell NSW 2479';
+
+async function load(note) {
+  if (!/^[0-9a-f-]{36}$/i.test(token)) { $('ml').textContent = 'This link is not complete. Please use the button in your booking email, or email yoga@selinebeci.com.'; return; }
+  const b = await rpc('manage_booking_get', {p_token: token}).catch(() => null);
+  if (!b) { $('ml').textContent = 'We could not find this booking. Please use the button in your latest booking email, or email yoga@selinebeci.com.'; return; }
+  $('mh').textContent = b.first_name ? 'Hi ' + b.first_name : 'Your class';
+  const when = esc(day(b.starts_at) + ', ' + time(b.starts_at) + ' to ' + time(b.ends_at));
+  if (b.status !== 'booked') {
+    $('ml').innerHTML = note || 'This booking is no longer active.';
+    $('mo').innerHTML = `<a class="book" href="/yoga/#classes" style="display:inline-flex;align-items:center;text-decoration:none">See the timetable</a>`;
+    return;
+  }
+  $('ml').innerHTML = note || 'Need to change your plans? Move your class to another day, or cancel it.';
+  const free = b.paid_with === 'intro_offer';
+  $('mo').innerHTML = `<div class="card"><b>${esc(b.name)}${free ? ' · First Class Free' : ''}</b><br><span>${when}</span><br><span class="muted">${esc(ADDRESS)}</span>
+      ${b.can_cancel ? `<div class="row2"><button class="cancel" id="cancelBtn" type="button">Cancel this class</button></div><p class="cnote" id="cnote" style="text-align:left;max-width:none"></p>` : ''}</div>` +
+    (b.can_move && b.classes.length ? `<h2 style="font-size:24px;margin:26px 0 4px">Move to another class</h2><p class="guest">Tap a class to move your booking there.</p>
+      <div class="pick">${b.classes.map(c => `<button type="button" data-move="${esc(c.id)}" ${c.spots ? '' : 'disabled'}><span><b style="font-size:16px">${esc(day(c.starts_at))}</b><br>${esc(time(c.starts_at))} · ${esc(c.name)}</span><small>${c.spots ? (c.spots <= 2 ? 'Only ' + c.spots + ' left' : 'Move here') : 'Full'}</small></button>`).join('')}</div>` : '');
+  const cb = $('cancelBtn');
+  if (cb) cb.onclick = async () => {
+    if (!cb.dataset.sure) {
+      cb.dataset.sure = 1; cb.textContent = 'Yes, cancel it';
+      $('cnote').textContent = free || !b.late ? 'Tap again to cancel.' : 'This class is less than 12 hours away, so it won\'t go back to your plan. Tap again to cancel.';
+      return;
+    }
+    cb.disabled = true; cb.textContent = 'Cancelling…';
+    try { await rpc('manage_booking_cancel', {p_token: token}); load('<b>Your class is cancelled.</b> We hope to see you on the mat another time.'); }
+    catch (e) { $('cnote').textContent = ERR[e.message] || 'Sorry, that did not work. Please try again.'; cb.disabled = false; cb.textContent = 'Yes, cancel it'; }
+  };
+  document.querySelectorAll('[data-move]').forEach(btn => btn.onclick = async () => {
+    document.querySelectorAll('[data-move]').forEach(x => x.disabled = true);
+    btn.querySelector('small').textContent = 'Moving…';
+    try {
+      const r = await rpc('manage_booking_move', {p_session_id: btn.dataset.move, p_token: token});
+      token = r.token; history.replaceState(null, '', location.pathname + '?b=' + token);
+      await load(`<b>Done! You're now booked for ${esc(day(r.starts_at))} at ${esc(time(r.starts_at))}.</b> A new confirmation is on its way to your email.`);
+      window.scrollTo({top: 0, behavior: 'smooth'});
+    } catch (e) { await load(`<b>${esc(ERR[e.message] || 'Sorry, that did not work. Please try again.')}</b>`); }
+  });
+}
+load();
+</script>

@@ -1,4 +1,4 @@
-// Sends Yoga with Selin's queued emails (yoga.email_outbox): a receipt after every payment and a confirmation after
+// Sends Yoga with Selin's queued emails (yoga.email_outbox) from yoga@selinebeci.com (booking emails carry a private move/cancel link).
 // every booking, from yoga@selinebeci.com. Same as Bloom Yoga Ballina's send-emails, in Selin Ebeci branding.
 // Triggered by the database whenever an email is queued (and every 5 minutes for retries); it only sends what is queued.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -55,7 +55,7 @@ async function receipt(o: any) {
 
 async function booking(o: any) {
   const { data: b } = await db.from("class_bookings")
-    .select("id,status,paid_with,student_pass_id,membership_id,students(first_name,email),class_sessions(kind,title,starts_at,ends_at,class_styles(name),locations(name,address,directions)),student_passes(products(name)),memberships(products(name))")
+    .select("id,status,paid_with,student_pass_id,membership_id,manage_token,students(first_name,email),class_sessions(kind,title,starts_at,ends_at,class_styles(name),locations(name,address,directions)),student_passes(products(name)),memberships(products(name))")
     .eq("id", o.booking_id).maybeSingle();
   if (!b) return null;
   if (b.status !== "booked") return { skip: "booking no longer active" };
@@ -74,9 +74,10 @@ async function booking(o: any) {
     (loc?.directions ? `<p>${esc(loc.directions)}</p>` : "") +
     `<p>Please arrive 5 to 10 minutes early, and please bring a water bottle.</p>` +
     `<p>We practise together in a shared space, so I kindly ask you not to wear perfume or other strong scents to class. Thank you!</p>` +
-    (b.paid_with === "payment"
-      ? `<p><b>Can't make it?</b> Please reply to this email as soon as you can so I can offer your spot to someone else.</p>`
-      : `<p><b>Can't make it?</b> You can cancel in <a href="${ACCOUNT}" style="color:${OLIVE}">My Account</a>. Cancel 12 or more hours before the class and it goes back to your plan; later than that is a late cancel.</p>`) +
+    // A private link to move or cancel this booking, no login needed.
+    `<p><b>Can't make it?</b> Move your class to another day or cancel it here, no login needed:</p>
+<p><a href="${PAGE}manage/?b=${(b as any).manage_token}" style="display:inline-block;background:${OLIVE};color:#fff;text-decoration:none;border-radius:10px 0;padding:12px 22px;font-size:15px;font-weight:600">Change or cancel my booking</a></p>` +
+    (b.paid_with === "intro_offer" ? "" : `<p style="font-size:13px;color:${MUTED}">Cancel 12 or more hours before the class and it goes back to your plan; later than that is a late cancel.</p>`) +
     `<p>With love,<br>Selin</p>`);
   const when = new Intl.DateTimeFormat("en-AU", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" }).format(new Date(c.starts_at));
   return { to: st?.email, subject: `You're booked: ${name}, ${when} at ${time(c.starts_at)}`, html };
