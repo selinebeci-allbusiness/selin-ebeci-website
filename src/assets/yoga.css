@@ -2,12 +2,13 @@
    The timetable and booking windows are Bloom Yoga Ballina's, restyled; everything is scoped under .yt. */
 
 /* Launch banner (like Bloom's "launching in February" strip), on marble. */
-.yoga-launch { position: relative; background: var(--mist) url(/assets/img/marble-bg.jpg) center/cover; color: var(--text); }
-.yoga-launch::before { content: ""; position: absolute; inset: 0; background: rgba(243,245,246,.55); }
-.yoga-launch .wrap { position: relative; display: flex; flex-wrap: wrap; gap: 20px 48px; align-items: center; justify-content: space-between; padding: 40px 0; }
+.yoga-launch { background: var(--olive-charcoal); color: var(--paper); }
+.yoga-launch .wrap { display: flex; flex-wrap: wrap; gap: 20px 48px; align-items: center; justify-content: space-between; padding: 40px 0; }
 .yoga-launch .wrap > div { flex: 1 1 480px; min-width: 0; }
-.yoga-launch .label { margin: 0; }
-.yoga-launch h2 { margin: 6px 0 0; font-size: clamp(1.8rem, 3.4vw, 2.6rem); line-height: 1.15; color: var(--olive-charcoal); font-weight: 400; }
+.yoga-launch .label { margin: 0; color: var(--light-marble); }
+.yoga-launch h2 { margin: 6px 0 0; font-size: clamp(1.8rem, 3.4vw, 2.6rem); line-height: 1.15; color: var(--paper); font-weight: 400; }
+.yoga-launch .btn { background: var(--paper); color: var(--olive-charcoal); }
+.yoga-launch .btn:hover { background: var(--light-marble); }
 .yoga-launch p:not(.label) { margin: 10px 0 0; max-width: 36em; }
 
 /* Hero on real marble. */
