@@ -63,6 +63,8 @@ p { margin: 0 0 1.1em; }
 .nav a:hover, .nav a[aria-current="page"] { border-color: currentColor; }
 .nav a.nav-cta { background: var(--olive-charcoal); color: var(--light-marble); padding: 13px 22px; border-radius: var(--leaf); text-transform: uppercase; letter-spacing: .1em; font-weight: 800; font-size: 12.5px; border: 0; }
 .nav a.nav-cta:hover { background: var(--dark-purple-vein); }
+.nav a.nav-yoga { padding: 6px 10px; border: 1px solid rgba(77,73,83,.36); background: rgba(77,73,83,.06); white-space: nowrap; }
+.nav a.nav-yoga:hover, .nav a.nav-yoga[aria-current="page"] { border-color: currentColor; }
 .menu-toggle { display: none; }
 
 /* Reveal on scroll */
@@ -283,7 +285,7 @@ p { margin: 0 0 1.1em; }
 @media (max-width: 1180px) { .video-grid.three { grid-template-columns: repeat(2, 1fr); } }
 
 
-/* Header switches to the menu button below 1240px (8 menu items) */
+/* Header switches to the menu button on smaller screens. */
 @media (max-width: 1240px) {
   .site-header { grid-template-columns: auto auto 1fr; gap: 4px; padding: 10px 5vw; }
   .name-left img { height: 44px; }
@@ -297,6 +299,7 @@ p { margin: 0 0 1.1em; }
   .nav-open .nav { display: flex; }
   .nav a { padding: 14px 0; border-bottom: 1px solid rgba(77,73,83,.1); }
   .nav a.nav-cta { order: 10; margin-top: 18px; text-align: center; padding: 18px; }
+  .nav a.nav-yoga { order: 11; align-self: flex-start; margin-top: 12px; }
 }
 /* Willpower section (home) */
 .willpower { background: #fff; }
