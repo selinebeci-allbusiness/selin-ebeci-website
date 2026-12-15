@@ -141,7 +141,7 @@ async function loadStatus() {
     const unlimited = mems.find(x => x.products.credits == null);
     const weekly = mems.find(x => x.products.credits != null);
     const day = d => new Date(d).toLocaleDateString('en-AU', {day: 'numeric', month: 'long', timeZone: 'Australia/Sydney'});
-    const usable = (p.data || []).filter(x => (x.products?.applies_to || ['class']).includes('class') && ['drop_in', 'class_pass'].includes(x.products?.kind) && (!x.expires_at || x.expires_at > now));
+    const usable = (p.data || []).filter(x => (x.products?.applies_to || ['class']).includes('class') && (['drop_in', 'class_pass'].includes(x.products?.kind) || x.products?.slug === '3-for-45') && (!x.expires_at || x.expires_at > now));
     const t = d => new Date(d).getTime();
     const covers = (x, at) => x.credits_total == null
       ? (!x.starts_at || t(x.starts_at) <= t(at)) && (!x.expires_at || t(at) < t(x.expires_at))

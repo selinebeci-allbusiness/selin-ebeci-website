@@ -1,0 +1,89 @@
+<!-- {"title":"3 Class Pass for $45 · Yoga with Selin","description":"A thank-you offer after your First Class Free at Coorabell Hall: 3 classes for $45.","path":"/yoga/three-for-45","hidden":true,"footer":"yoga"} -->
+
+<link rel="stylesheet" href="/assets/yoga.css">
+
+<section class="page-hero yoga-hero">
+  <div class="wrap">
+    <div>
+      <span class="label">A thank you for coming to class</span>
+      <h1>3 Class Pass for $45</h1>
+      <p class="lead">Normally $90, you save $45. Three classes with Selin at Coorabell Hall.</p>
+      <p>This offer is only valid for one week after your First Class Free, but once booked, it never expires. Even if you are going away or have a specific start date in mind, you can buy it now and start when you are ready.</p>
+      <div class="btn-row"><a class="btn" href="#buy" data-offer-open>Get my 3 Class Pass for $45</a></div>
+    </div>
+    <img class="yoga-hero-class" src="/assets/img/yoga/selin-teaching-class.webp" alt="Selin leading a full class in triangle pose, students of all ages reaching up beside their mats and cork blocks" width="1537" height="1023">
+  </div>
+</section>
+
+<section class="section yt-section" id="buy">
+  <div class="wrap yt">
+    <div class="panel" style="margin:0 auto;border-radius:18px 0">
+      <h2>3 Class Pass for $45</h2>
+      <p class="sum">3 classes at Coorabell Hall · never expires · book them on the timetable when you're ready</p>
+      <form id="offerForm" novalidate>
+        <p class="guest">Use the email you booked your free class with.</p>
+        <label class="field"><span>Full name</span><input id="oName" autocomplete="name"></label>
+        <label class="field"><span>Email</span><input id="oEmail" type="email" autocomplete="email"></label>
+        <label class="field"><span>Mobile</span><input id="oPhone" type="tel" autocomplete="tel"></label>
+        <div class="total"><span>Total today</span><b>$45</b></div>
+        <div class="err" id="oErr"></div>
+        <button class="book pay" id="oPay" type="submit">Continue to payment</button>
+      </form>
+      <div id="oPaybox" hidden><button class="link" id="oBack" type="button">&larr; Back</button><div id="oStripe" style="min-height:420px"></div></div>
+      <div class="msg" id="oDone"></div>
+    </div>
+  </div>
+</section>
+
+<script type="module">
+/* The 3 Classes for $45 offer from the "lovely to meet you" email: details, then pay in the window (Stripe). */
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+const SB_URL = 'https://tcglzmwtmkylvhrxxosg.supabase.co', SB_KEY = 'sb_publishable_RHOEkqHvd8CshT8TGewO9Q_Av9JtgDG';
+const sb = createClient(SB_URL, SB_KEY, {db: {schema: 'yoga'}});
+const $ = id => document.getElementById(id);
+const ERR = {OFFER_CLOSED: 'This offer is only open for one week after your First Class Free, using the email you booked with. If you think this is a mistake, please email yoga@selinebeci.com.',
+  BAD_EMAIL: 'Please add a valid email.', BAD_NAME: 'Please add your name.', STRIPE_NOT_CONFIGURED: 'Online payments are not switched on yet. Please try again soon.'};
+const { data: { session } } = await sb.auth.getSession();
+if (session) {
+  const u = session.user; $('oEmail').value = u.email || ''; $('oName').value = u.user_metadata?.full_name || u.user_metadata?.name || '';
+}
+let embedded = null;
+const loadStripe = () => window.Stripe ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://js.stripe.com/dahlia/stripe.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+$('offerForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = $('oName').value.trim(), email = $('oEmail').value.trim();
+  if (!name || !/^\S+@\S+\.\S+$/.test(email)) { $('oErr').textContent = 'Please add your name and a valid email.'; return; }
+  $('oErr').textContent = ''; $('oPay').disabled = true; $('oPay').textContent = 'Opening secure payment…';
+  try {
+    const token = session?.access_token || SB_KEY;
+    const [r] = await Promise.all([fetch(SB_URL + '/functions/v1/yoga-checkout', {method: 'POST',
+      headers: {apikey: SB_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
+      body: JSON.stringify({action: 'create', product: '3-for-45', name, email, phone: $('oPhone').value.trim(), return_url: location.href.split(/[?#]/)[0]})}), loadStripe()]);
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok || !body.client_secret) throw new Error(body.error || 'ERROR');
+    const stripe = Stripe(body.publishable_key);
+    embedded = await (stripe.createEmbeddedCheckoutPage || stripe.initEmbeddedCheckout).bind(stripe)({fetchClientSecret: async () => body.client_secret, onComplete: () => done(body.checkout_id)});
+    $('offerForm').hidden = true; $('oPaybox').hidden = false; embedded.mount('#oStripe');
+  } catch (err) { $('oErr').textContent = ERR[err.message] || 'Something went wrong and you have not been charged. Please try again.'; }
+  finally { $('oPay').disabled = false; $('oPay').textContent = 'Continue to payment'; }
+});
+$('oBack').addEventListener('click', () => { if (embedded) embedded.destroy(); embedded = null; $('oPaybox').hidden = true; $('offerForm').hidden = false; });
+async function done(id) {
+  if (embedded) embedded.destroy(); embedded = null; $('oPaybox').hidden = true;
+  $('oDone').style.display = 'block'; $('oDone').textContent = 'Payment received. Saving your pass…';
+  let res = {};
+  for (let i = 0; i < 6; i++) {
+    try { res = await (await fetch(SB_URL + '/functions/v1/yoga-checkout', {method: 'POST', headers: {apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json'}, body: JSON.stringify({action: 'status', checkout_id: id})})).json(); } catch { res = {}; }
+    if (res.status === 'paid') break;
+    await new Promise(ok => setTimeout(ok, 2000));
+  }
+  $('oDone').innerHTML = res.status === 'paid'
+    ? '<b>Thank you, your 3 Class Pass is ready!</b><br>Book your classes on the <a href="/yoga/#classes">timetable</a>: log in (or create your account) with this email, then tap Book now and your pass is used automatically. A receipt is on its way to your email.'
+    : '<b>Payment received.</b> Your pass will appear in My Account within a few minutes. If not, please email yoga@selinebeci.com.';
+  $('oDone').scrollIntoView({block: 'center'});
+}
+document.querySelector('[data-offer-open]').addEventListener('click', e => { e.preventDefault(); $('buy').scrollIntoView({behavior: 'smooth'}); setTimeout(() => $('oName').focus(), 400); });
+/* Back from a payment method that left the page. */
+const paidId = new URLSearchParams(location.search).get('paid');
+if (paidId) { history.replaceState(null, '', location.pathname); $('offerForm').hidden = true; done(paidId); }
+</script>

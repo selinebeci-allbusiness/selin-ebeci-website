@@ -82,11 +82,64 @@ async function booking(o: any) {
   return { to: st?.email, subject: `You're booked: ${name}, ${when} at ${time(c.starts_at)}`, html };
 }
 
+// When the 3 Classes for $45 is used up: the ways to keep coming, each opening the timetable with that plan ready.
+async function passFinished(o: any) {
+  const { data: sp } = await db.from("student_passes").select("id,students(first_name,email),products(name)").eq("id", o.student_pass_id).maybeSingle();
+  if (!sp) return null;
+  const st: any = (sp as any).students;
+  const passName = (sp as any).products?.name || "class pass";
+  const { data: prods } = await db.from("products").select("slug,name,price_cents,billing_interval,is_active")
+    .in("slug", ["drop-in", "one-class-weekly", "unlimited-weekly"]).eq("is_active", true);
+  const P: Record<string, any> = Object.fromEntries((prods || []).map((p: any) => [p.slug, p]));
+  const blurb: Record<string, string> = {
+    "drop-in": "Join a single class whenever it suits you.",
+    "one-class-weekly": "A weekly subscription for one Coorabell class each week.",
+    "unlimited-weekly": "A weekly subscription for unlimited Coorabell yoga classes.",
+  };
+  const option = (slug: string) => {
+    const p = P[slug];
+    if (!p) return "";
+    const price = money(p.price_cents) + (p.billing_interval ? " a " + p.billing_interval : "");
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 12px;background:#fff;border-radius:12px 0"><tr>
+<td style="padding:14px 16px"><div style="font-weight:700;font-size:16px">${esc(p.name)} <span style="color:${OLIVE}">${esc(price)}</span></div>
+<div style="font-size:14px;color:${MUTED};padding:4px 0 10px">${esc(blurb[slug])}</div>
+<a href="${PAGE}?package=${slug}#classes" style="display:inline-block;background:${OLIVE};color:#fff;text-decoration:none;border-radius:10px 0;padding:8px 16px;font-size:14px;font-weight:600">Book with ${esc(p.name)}</a></td></tr></table>`;
+  };
+  const html = layout("Keep your practice going", `<p>Hi ${esc(st?.first_name || "there")},</p>
+<p>You've just booked the last class of your ${esc(passName)}. I hope you're enjoying your time on the mat at Coorabell Hall!</p>
+<p>To keep coming to class, choose the option that suits you best. Each button opens the timetable with that plan ready to go:</p>` +
+    option("drop-in") + option("one-class-weekly") + option("unlimited-weekly") +
+    `<p>If you're not sure which is right for you, just reply to this email and I'll help.</p><p>With love,<br>Selin</p>`);
+  return { to: st?.email, subject: `Your ${passName} is complete – here's how to keep going`, html };
+}
+
+// After someone is checked in to their First Class Free: Selin's 3 Classes for $45 offer (her Bloom wording), sent once the class is over.
+async function freeClassOffer(o: any) {
+  const { data: st } = await db.from("students").select("first_name,email").eq("id", o.student_id).maybeSingle();
+  if (!st) return null;
+  const { data: had } = await db.from("student_passes").select("id,products!inner(slug)").eq("student_id", o.student_id).eq("products.slug", "3-for-45").limit(1);
+  if (had?.length) return { skip: "already has a 3 Classes for $45" };
+  const name = esc(st.first_name || "there");
+  const html = layout(`${st.first_name || "Hi"}, lovely to meet you today!`, `<p>Hi ${name},</p>
+<p>It was wonderful to spend time with you in class. We hope you enjoyed it!</p>
+<p>As a thank you for showing up and being part of the Yoga with Selin community at Coorabell Hall, we would love to extend a special offer:</p>
+<p style="font-family:Georgia,'Times New Roman',serif;font-size:20px;color:${OLIVE};margin:18px 0">3 CLASS PASS FOR $45<br><span style="font-family:Helvetica,Arial,sans-serif;font-size:14px;color:${MUTED}">(normally $90, you save $45)</span></p>
+<p>This offer is only valid for one week from now, but once booked, it never expires. Even if you are going away or have a specific start date in mind, you can still purchase this special one-time offer now and start when you are ready.</p>
+<p>We've reserved this offer for you for the next week only:</p>
+<p><a href="${PAGE}three-for-45/" style="display:inline-block;background:${OLIVE};color:#fff;text-decoration:none;border-radius:10px 0;padding:12px 22px;font-size:15px;font-weight:600">Get my 3 Class Pass for $45</a></p>
+<p>We'll also be in your inbox each week with the theme for upcoming classes, so you always know what to expect before you arrive.</p>
+<p>We're always here if you have any questions or suggestions.</p>
+<p>Hope to see you back on the mat soon,</p>
+<p>Selin<br><span style="color:${MUTED}">Yoga with Selin · Coorabell Hall<br>yoga@selinebeci.com · selinebeci.com/yoga</span></p>`);
+  return { to: st.email, subject: `${st.first_name || "Hi"}, lovely to meet you today!`, html };
+}
+
 Deno.serve(async () => {
   const key = Deno.env.get("RESEND_API_KEY");
   if (!key) return new Response(JSON.stringify({ waiting: "RESEND_API_KEY not set" }), { headers: { "Content-Type": "application/json" } });
+  // Due now (send_after passed) and not older than 2 days, so an email scheduled weeks ahead still goes out on its day.
   const since = new Date(Date.now() - 2 * 864e5).toISOString();
-  const { data: queue } = await db.from("email_outbox").select("*").eq("status", "pending").gte("created_at", since)
+  const { data: queue } = await db.from("email_outbox").select("*").eq("status", "pending").gte("send_after", since)
     .lte("send_after", new Date().toISOString()).lt("attempts", 5).order("created_at").limit(25);
   let sent = 0;
   for (const o of queue || []) {
@@ -95,7 +148,8 @@ Deno.serve(async () => {
       .eq("id", o.id).eq("attempts", o.attempts).eq("status", "pending").select("id");
     if (!claimed?.length) continue;
     try {
-      const m: any = o.kind === "receipt" ? await receipt(o) : o.kind === "booking_confirmation" ? await booking(o) : { skip: "not used for yoga" };
+      const m: any = o.kind === "receipt" ? await receipt(o) : o.kind === "booking_confirmation" ? await booking(o)
+        : o.kind === "pass_finished" ? await passFinished(o) : o.kind === "free_class_offer" ? await freeClassOffer(o) : { skip: "unknown email" };
       if (!m || m.skip || !m.to) {
         await db.from("email_outbox").update({ status: "skipped", error: m?.skip || "no email address" }).eq("id", o.id);
         continue;

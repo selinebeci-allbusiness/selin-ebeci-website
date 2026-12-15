@@ -43,7 +43,44 @@ async function studentFor(user: any, name: string, email: string, phone: string)
   return created;
 }
 
+// The 3 Classes for $45 offer (from the email after a First Class Free), bought on its own without a class:
+// open for 7 days after that email, once per student. Never expires once bought.
+async function createOffer(req: Request, b: any) {
+  if (b.product !== "3-for-45") return json({ error: "BAD_PRODUCT" }, 400);
+  const { data: prod } = await db.from("products").select("*").eq("slug", "3-for-45").eq("is_active", true).maybeSingle();
+  if (!prod) return json({ error: "BAD_PRODUCT" }, 400);
+  const user = await userFor(req);
+  const student = await studentFor(user, b.name || "", b.email || "", b.phone || "");
+  const { data: open } = await db.rpc("three_for_45_offer_open", { p_student_id: student.id });
+  if (!open) return json({ error: "OFFER_CLOSED" }, 400);
+  let customer = student.stripe_customer_id;
+  if (!customer) {
+    const c = await stripe("POST", "customers", {
+      email: student.email, name: [student.first_name, student.last_name].filter(Boolean).join(" "),
+      phone: student.phone || undefined, metadata: { yoga_student_id: student.id, site: SITE },
+    });
+    customer = c.id;
+    await db.from("students").update({ stripe_customer_id: customer }).eq("id", student.id).is("stripe_customer_id", null);
+  }
+  let ret: URL;
+  try { ret = new URL(b.return_url); } catch { ret = new URL(HOME); }
+  if (!RETURN_HOSTS.includes(ret.hostname) && ret.hostname !== "localhost") ret = new URL(HOME);
+  ret.hash = ""; ret.search = "";
+  const metadata: Record<string, string> = { site: SITE, student_id: student.id, product_id: prod.id };
+  const cs = await stripe("POST", "checkout/sessions", {
+    mode: "payment", customer, client_reference_id: student.id,
+    line_items: { 0: { quantity: 1, price_data: { currency: "aud", unit_amount: prod.price_cents,
+      product_data: { name: prod.name, description: "3 classes with Selin at Coorabell Hall. Never expires." } } } },
+    metadata, payment_intent_data: { metadata, description: `${prod.name} – Yoga with Selin, Coorabell Hall` },
+    ui_mode: "embedded_page", redirect_on_completion: "if_required",
+    return_url: ret.toString() + "?paid={CHECKOUT_SESSION_ID}",
+    expires_at: Math.floor(Date.now() / 1000) + 30 * 60, locale: "en",
+  });
+  return json({ client_secret: cs.client_secret, checkout_id: cs.id, publishable_key: await publishableKey() });
+}
+
 async function create(req: Request, b: any) {
+  if (!b.session_id) return await createOffer(req, b);
   const user = await userFor(req);
   const admin = await isAdmin(user?.id);
   const { data: cls } = await db.from("class_sessions")
@@ -134,6 +171,13 @@ Deno.serve(async (req) => {
     if (b.action === "status") {
       if (!/^cs_\w+$/.test(b.checkout_id || "")) return json({ error: "BAD_ID" }, 400);
       const r: any = await fulfill(b.checkout_id);
+      if (r?.status === "no_class" || (r?.already && r?.status === "not_booked")) {
+        const cs = await stripe("GET", "checkout/sessions/" + b.checkout_id);
+        if (!cs.metadata?.class_session_id) {
+          const { data: prod } = await db.from("products").select("name,kind").eq("id", cs.metadata?.product_id).maybeSingle();
+          return json({ status: "paid", product: prod?.name, kind: prod?.kind });
+        }
+      }
       if (r?.status === "booked" || r?.status === "not_booked") {
         const cs = await stripe("GET", "checkout/sessions/" + b.checkout_id);
         const { data: cls } = await db.from("class_sessions").select("id,title,starts_at,class_styles(name)")
