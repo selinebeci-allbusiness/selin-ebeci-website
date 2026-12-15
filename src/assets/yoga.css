@@ -128,3 +128,19 @@ html.free-only .yt #opts { display: none; }
 .yoga-launch .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
 .yoga-launch .btn.ghost { background: transparent; color: var(--paper); box-shadow: inset 0 0 0 1px currentColor; }
 .yoga-launch .btn.ghost:hover { background: rgba(243,245,246,.12); }
+
+/* Bloom-style sections */
+.yoga-quote { margin: 0 0 26px; padding-left: 18px; border-left: 3px solid var(--olive-charcoal); }
+.yoga-quote p { margin: 0 0 4px; font-family: var(--heading); font-weight: 300; font-size: 1.15rem; }
+.yoga-quote cite { font-style: normal; font-size: 14px; opacity: .8; }
+.yoga-about .split { align-items: center; }
+.yoga-about img { border-radius: var(--leaf); width: 100%; aspect-ratio: 4/5; object-fit: cover; }
+.yoga-note { margin-top: 28px; font-size: 16px; }
+.yoga-community { background: var(--olive-charcoal); color: var(--paper); }
+.yoga-community .label { color: var(--light-marble); }
+.yoga-tagline { font-family: var(--heading); font-weight: 300; font-size: clamp(1.4rem, 2.6vw, 2rem); margin-top: 1.4em; }
+.yoga-review-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; margin-top: 30px; }
+.yoga-review-list figure { margin: 0; background: #fff; border-radius: var(--leaf); padding: 28px; box-shadow: 0 10px 30px -22px rgba(77,73,83,.5); }
+.yoga-review-list .stars { color: var(--darker-yellow-fleck); letter-spacing: .1em; margin-bottom: 10px; }
+.yoga-review-list blockquote { margin: 0 0 14px; font-size: 1.05rem; }
+.yoga-review-list figcaption { font-weight: 800; font-size: 14px; }
