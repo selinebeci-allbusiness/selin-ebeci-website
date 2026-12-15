@@ -4,6 +4,7 @@
 // POST {action:"create", session_id, product, student_id} with an admin's login      -> app.selinebeci.com taking a card at the door:
 //      the 7-day booking window doesn't apply and the class can be booked until it ends (capacity still does).
 // POST {action:"upgrade", session_id} with a student's login                       -> One Class a Week to Unlimited (see upgrade())
+// POST {action:"cancel_plan"|"keep_plan", membership_id} with a student's login     -> My Account: stop or keep a weekly plan
 // POST {action:"status", checkout_id}                                                -> {status, ...}
 import { cors, db, fulfill, json, pub, publishableKey, SITE, stripe } from "./stripe.ts";
 
@@ -116,7 +117,7 @@ async function create(req: Request, b: any) {
   if (!prod || !(prod.applies_to || []).includes(cls.kind) || prod.price_cents <= 0) return json({ error: "BAD_PRODUCT" }, 400);
   if (prod.billing_interval) {
     const { data: on } = await db.from("memberships").select("id").eq("student_id", student.id).eq("product_id", prod.id)
-      .in("status", ["active", "past_due", "paused"]).limit(1);
+      .in("status", ["active", "past_due", "paused"]).is("cancel_at", null).limit(1);
     if (on?.length) return json({ error: "ALREADY_SUBSCRIBED" }, 400);
   }
   if (prod.one_per_student) {
@@ -179,7 +180,7 @@ async function upgrade(req: Request, b: any) {
   const from = prods?.find((p: any) => p.slug === "one-class-weekly"), to = prods?.find((p: any) => p.slug === "unlimited-weekly");
   if (!from || !to) return json({ error: "BAD_PRODUCT" }, 400);
   const { data: mem } = await db.from("memberships").select("*").eq("student_id", student.id).eq("product_id", from.id)
-    .eq("status", "active").not("stripe_subscription_id", "is", null).order("started_at").limit(1).maybeSingle();
+    .eq("status", "active").is("cancel_at", null).not("stripe_subscription_id", "is", null).order("started_at").limit(1).maybeSingle();
   if (!mem) return json({ error: "NO_WEEKLY_PLAN" }, 400);
   const { data: cls } = await db.from("class_sessions").select("id,kind,status,starts_at,capacity").eq("id", b.session_id).maybeSingle();
   if (!cls || cls.status !== "scheduled" || new Date(cls.starts_at).getTime() + 5 * 60000 <= Date.now()) return json({ error: "CLASS_UNAVAILABLE" }, 400);
@@ -235,6 +236,25 @@ async function upgrade(req: Request, b: any) {
   return json({ status: data.booked ? "booked" : "not_booked", reason: data.reason, charged_cents: diff, new_price_cents: to.price_cents, product: to.name });
 }
 
+// My Account: cancel a weekly plan (no more charges; it keeps working until the end of the week already paid for),
+// or keep it after all. POST {action:"cancel_plan"|"keep_plan", membership_id} with the student's login.
+async function planCancel(req: Request, b: any, cancel: boolean) {
+  const user = await userFor(req);
+  if (!user) return json({ error: "NOT_LOGGED_IN" }, 401);
+  const { data: student } = await db.from("students").select("id").eq("user_id", user.id).maybeSingle();
+  const { data: mem } = student ? await db.from("memberships").select("*").eq("id", b.membership_id).eq("student_id", student.id).maybeSingle() : { data: null };
+  if (!mem || mem.status === "canceled") return json({ error: "NO_PLAN" }, 400);
+  let endsAt: string | null = null;
+  if (mem.stripe_subscription_id) {
+    const sub = await stripe("POST", "subscriptions/" + mem.stripe_subscription_id, { cancel_at_period_end: cancel ? "true" : "false" });
+    const pe = sub.items?.data?.[0]?.current_period_end ?? sub.current_period_end;
+    endsAt = cancel ? (sub.cancel_at ? new Date(sub.cancel_at * 1000).toISOString() : pe ? new Date(pe * 1000).toISOString() : mem.current_period_end) : null;
+  } else endsAt = cancel ? (mem.current_period_end || new Date().toISOString()) : null;
+  const { data, error } = await db.rpc("set_plan_cancel", { p_membership_id: mem.id, p_cancel_at: endsAt });
+  if (error) { console.error("plan cancel", error.message); return json({ error: "SERVER_ERROR" }, 500); }
+  return json({ status: cancel ? "cancelled" : "kept", ends_at: endsAt, canceled_classes: data?.canceled_classes ?? 0 });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -261,6 +281,7 @@ Deno.serve(async (req) => {
     }
     if (b.action === "create") return await create(req, b);
     if (b.action === "upgrade") return await upgrade(req, b);
+    if (b.action === "cancel_plan" || b.action === "keep_plan") return await planCancel(req, b, b.action === "cancel_plan");
     return json({ error: "BAD_ACTION" }, 400);
   } catch (e) {
     const msg = (e as Error).message;

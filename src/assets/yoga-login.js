@@ -133,27 +133,29 @@ async function loadStatus() {
     const bk = await sb.from('class_bookings').select('session_id').in('status', ['booked', 'attended']);
     window.yogaBooked = (bk.data || []).map(b => b.session_id);
     const [m, p] = await Promise.all([
-      sb.from('memberships').select('status,products(name,kind,slug,credits)').eq('status', 'active'),
+      sb.from('memberships').select('status,cancel_at,products(name,kind,slug,credits)').eq('status', 'active'),
       sb.from('student_passes').select('credits_total,credits_used,starts_at,expires_at,status,products(name,kind,slug,applies_to)').eq('status', 'active')
     ]);
     const now = new Date().toISOString();
     const mems = (m.data || []).filter(x => x.products?.kind === 'membership');
-    const unlimited = mems.find(x => x.products.credits == null);
-    const weekly = mems.find(x => x.products.credits != null);
     const day = d => new Date(d).toLocaleDateString('en-AU', {day: 'numeric', month: 'long', timeZone: 'Australia/Sydney'});
     const usable = (p.data || []).filter(x => (x.products?.applies_to || ['class']).includes('class') && (['drop_in', 'class_pass'].includes(x.products?.kind) || x.products?.slug === '3-for-45') && (!x.expires_at || x.expires_at > now));
     const t = d => new Date(d).getTime();
+    /* A cancelled plan still covers classes before the end of its paid week (cancel_at). */
+    const until = (x, at) => !x.cancel_at || t(at) < t(x.cancel_at);
     const covers = (x, at) => x.credits_total == null
       ? (!x.starts_at || t(x.starts_at) <= t(at)) && (!x.expires_at || t(at) < t(x.expires_at))
       : x.credits_used < x.credits_total && (!x.expires_at || t(at) < t(x.expires_at));
     /* Unlimited first, then One Class a Week (the database checks that week's class is still free), then a Drop In. */
     const pkgAt = at => {
+      const unlimited = mems.find(x => x.products.credits == null && until(x, at));
+      const weekly = mems.find(x => x.products.credits != null && until(x, at));
       if (unlimited) return {name: unlimited.products.name, detail: 'Included in your weekly plan.'};
       if (weekly) return {name: weekly.products.name, detail: 'One class each week, included in your plan.'};
       const c = usable.filter(x => covers(x, at)).sort((a, b) => (b.products?.kind === 'drop_in') - (a.products?.kind === 'drop_in'));
       return c[0] ? {name: c[0].products.name, detail: 'You have ' + (c[0].credits_total - c[0].credits_used) + ' left.'} : null;
     };
-    window.yogaStatus = {classPkg: pkgAt(now), pkgAt, day, subscribed: mems.map(x => x.products.slug)};
+    window.yogaStatus = {classPkg: pkgAt(now), pkgAt, day, subscribed: mems.filter(x => !x.cancel_at).map(x => x.products.slug)};
   }
   document.dispatchEvent(new Event('yoga:status'));
 }

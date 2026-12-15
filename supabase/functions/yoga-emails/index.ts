@@ -1,5 +1,5 @@
 // Sends Yoga with Selin's queued emails (yoga.email_outbox) from yoga@selinebeci.com (booking emails carry a private move/cancel link).
-// every booking, from yoga@selinebeci.com. Same as Bloom Yoga Ballina's send-emails, in Selin Ebeci branding.
+// Same as Bloom Yoga Ballina's send-emails, in Selin Ebeci branding. Receipts include a Book your classes button.
 // Triggered by the database whenever an email is queued (and every 5 minutes for retries); it only sends what is queued.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -48,7 +48,8 @@ async function receipt(o: any) {
     row("Date", esc(dayLong(p.created_at))) +
     row("Paid by", "Card (Stripe)") +
     row("Reference", esc(ref))) +
-    (renewal ? `<p>Your ${esc(pr.name)} renews automatically each ${esc(pr.billing_interval)}. You can cancel any time by replying to this email.</p>` : "") +
+    (renewal ? `<p>Your ${esc(pr.name)} renews automatically each ${esc(pr.billing_interval)}. You can cancel any time in <a href="${ACCOUNT}" style="color:${OLIVE}">My Account</a>.</p>` : "") +
+    `<p><a href="${PAGE}#classes" style="display:inline-block;background:${OLIVE};color:#fff;text-decoration:none;border-radius:10px 0;padding:12px 22px;font-size:15px;font-weight:600">Book your classes</a></p>` +
     `<p>You can see your plans and classes any time in <a href="${ACCOUNT}" style="color:${OLIVE}">My Account</a>.</p><p>With love,<br>Selin</p>`);
   return { to: st?.email, subject: `Your receipt from Yoga with Selin – ${pr?.name || "purchase"}`, html };
 }

@@ -81,6 +81,7 @@ export async function syncSubscription(subId: string, invoice?: any) {
   const { data, error } = await db.rpc("stripe_sync_subscription", {
     p: {
       subscription_id: subId, status: subStatus(sub.status), current_period_end: periodEnd(sub),
+      cancel_at: sub.cancel_at ? new Date(sub.cancel_at * 1000).toISOString() : (sub.cancel_at_period_end ? periodEnd(sub) : null),
       invoice_id: invoice?.id ?? null, amount_cents: invoice?.amount_paid ?? null, currency: invoice?.currency ?? null,
       payment_intent_id: typeof invoice?.payment_intent === "string" ? invoice.payment_intent : null,
     },
