@@ -23,13 +23,24 @@ const PLAN_NAMES = {'drop-in': 'a Drop In', 'one-class-weekly': 'One Class a Wee
     n.textContent = 'Pick a class below and tap Book now. ' + PLAN_NAMES[p][0].toUpperCase() + PLAN_NAMES[p].slice(1) + ' is already selected for you.';
   }
 }
-/* "Book a Free Class" (?offer=free): the timetable offers the First Class Free only, like Bloom's Free Class page. */
-const FREE_ONLY = new URLSearchParams(location.search).get('offer') === 'free';
-if (FREE_ONLY) {
-  document.documentElement.classList.add('free-only');
-  $('paynote').hidden = false;
-  $('paynote').textContent = 'Pick a class below and tap Book now to book your First Class Free.';
+/* Booking modes, from the page's buttons:
+   "Book a Free Class" (?offer=free): First Class Free only (locals), like Bloom's Free Class page.
+   "On Holiday" (?offer=holiday): a Drop In only, for visitors. Choosing "I'm visiting on holiday" in the free-class
+   window switches to this mode on the spot. */
+let MODE = ({free: 'free', holiday: 'holiday'})[new URLSearchParams(location.search).get('offer')] || 'all';
+function setMode(m) {
+  MODE = m;
+  document.documentElement.classList.toggle('free-only', m === 'free');
+  const n = $('paynote');
+  n.hidden = m === 'all' && !n.textContent;
+  if (m === 'free') n.textContent = 'Pick a class below and tap Book now to book your First Class Free.';
+  if (m === 'holiday') n.textContent = 'Visiting on holiday? Pick a class below and tap Book now to book a Drop In ($30).';
+  if (m !== 'all') n.hidden = false;
+  const q = new URLSearchParams(location.search);
+  if (m === 'all') q.delete('offer'); else q.set('offer', m);
+  history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
 }
+if (MODE !== 'all') setMode(MODE);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = c => '$' + (c % 100 ? (c/100).toFixed(2) : c/100);
 const fmt = (d, o) => new Intl.DateTimeFormat('en-AU', {timeZone: TZ, ...o}).format(d);
@@ -159,12 +170,16 @@ function optionsFor(s) {
   const all = window.yogaProducts || window.allProducts || [];
   /* Book a Free Class: First Class Free only. Once a logged-in student has used their free class,
      the database leaves it out and they see the regular plans instead. */
-  if (FREE_ONLY && !window.yogaForceAll) {
+  if (MODE === 'free') {
     const f = all.find(p => p.slug === 'first-class-free');
     if (f) return [f];
     if (!window.yogaProducts) return [];
   }
   const mine = pkgFor(s);
+  if (MODE === 'holiday') {
+    const own = mine ? [{slug: 'my-package', name: 'Use my ' + mine.name, description: mine.detail, price_cents: 0, own: true}] : [];
+    return own.concat(all.filter(p => p.slug === 'drop-in'));
+  }
   const own = mine ? [{slug: 'my-package', name: 'Use my ' + mine.name, description: mine.detail, price_cents: 0, own: true}] : [];
   /* A weekly plan they already have isn't offered again. */
   const subscribed = window.yogaStatus?.subscribed || [];
@@ -173,8 +188,8 @@ function optionsFor(s) {
 
 function paintOpts() {
   const opts = optionsFor(current);
-  const usedFree = FREE_ONLY && opts.length && !opts.some(p => p.slug === 'first-class-free');
-  const freeView = FREE_ONLY && !usedFree && !window.yogaForceAll;
+  const usedFree = MODE === 'free' && opts.length && !opts.some(p => p.slug === 'first-class-free');
+  const freeView = MODE === 'free' && !usedFree;
   document.documentElement.classList.toggle('free-only', freeView);
   $('payStep').textContent = freeView ? '1. Your class: First Class Free' : '1. Choose how to pay';
   $('rest').hidden = !opts.length;
@@ -208,7 +223,7 @@ function openCheckout(id) {
   document.dispatchEvent(new Event('yoga:checkout'));
   /* Logged in with a plan that covers this class: book straight away, no plan choice. */
   const mine = pkgFor(current);
-  if (mine && !(FREE_ONLY && optionsFor(current).some(p => p.slug === 'first-class-free'))) quickBook(mine);
+  if (mine && !(MODE === 'free' && optionsFor(current).some(p => p.slug === 'first-class-free'))) quickBook(mine);
 }
 
 const BOOK_ERRORS = {ALREADY_BOOKED: 'You are already booked into this class.', CLASS_FULL: 'Sorry, this class has just filled up.',
@@ -238,6 +253,7 @@ async function quickBook(mine) {
 function total() {
   const sel = document.querySelector('input[name=opt]:checked'); if (!sel) return;
   const p = optionsFor(current).find(x => x.slug === sel.value);
+  if (!p) return;
   $('ftotal').textContent = p.own ? 'Included in your ' + (pkgFor(current)?.name || 'plan')
     : p.price_cents ? money(p.price_cents) + (p.billing_interval ? ' a ' + p.billing_interval : '') : 'Free';
   $('fpay').textContent = p.own ? 'Book this class' : p.price_cents ? 'Continue to payment' : 'Confirm my free class';
@@ -282,11 +298,21 @@ $('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSh
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('authSheet').classList.contains('open')) closeSheet(); });
 $('opts').addEventListener('change', total);
 $('local').addEventListener('change', localCheck);
-$('toDropIn').addEventListener('click', () => {
-  document.documentElement.classList.remove('free-only');
-  let d = document.querySelector('input[name=opt][value=drop-in]');
-  if (!d) { window.yogaForceAll = true; paintOpts(); window.yogaForceAll = false; d = document.querySelector('input[name=opt][value=drop-in]'); }
-  if (d) { d.checked = true; total(); d.focus(); }
+/* "I'm visiting on holiday" in the free-class window: switch to booking a Drop In for this class, right here. */
+function toHoliday() {
+  setMode('holiday');
+  document.querySelectorAll('input[name=where]').forEach(r => r.checked = false);
+  $('ferr').textContent = '';
+  paintOpts();
+  const d = document.querySelector('input[name=opt][value=drop-in]');
+  if (d) { d.checked = true; total(); }
+  $('payStep').scrollIntoView({block: 'nearest'});
+}
+$('toDropIn').addEventListener('click', toHoliday);
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-yt-mode]'); if (!a) return;
+  e.preventDefault(); setMode(a.dataset.ytMode); closeSheet();
+  $('classes').scrollIntoView({behavior: 'smooth'});
 });
 $('form').addEventListener('submit', e => {
   e.preventDefault();
