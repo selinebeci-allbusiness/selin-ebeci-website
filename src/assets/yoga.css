@@ -104,3 +104,10 @@ html.yt-lock { overflow: hidden; }
   .yt .day b { font-size: 16px; }
 }
 @media (prefers-reduced-motion: no-preference) { .yt .panel { animation: yt-up .25s ease-out; } @keyframes yt-up { from { transform: translateY(16px); opacity: 0; } } }
+
+/* Photo strip of Selin (from the Bloom Yoga Ballina photo shoot). */
+.yoga-photos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
+.yoga-photos img { width: 100%; height: clamp(220px, 30vw, 420px); object-fit: cover; }
+.yoga-photos img:nth-child(3) { object-position: center 40%; }
+@media (max-width: 700px) { .yoga-photos { grid-template-columns: 1fr 1fr; } }
+.page-hero.yoga-hero img { aspect-ratio: 4/5; max-height: 640px; justify-self: center; width: auto; max-width: 100%; }
