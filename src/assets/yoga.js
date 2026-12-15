@@ -423,8 +423,9 @@ async function bookWithMine() {
     spots[current.id] = Math.max((spots[current.id] ?? current.capacity) - 1, 0);
     booked.add(String(current.id));
     $('fpay').textContent = 'Booked';
-    $('fmsg').style.display = 'block';
-    $('fmsg').innerHTML = `<b>You're booked!</b><br>I look forward to seeing you on the mat on ${esc(fmt(st, {weekday: 'long', day: 'numeric', month: 'long'}))} at ${esc(timeOf(st))}.` + ADDRESS_HTML;
+    /* Show the confirmation at the top of the window, in place of the form, so nobody has to scroll to see it. */
+    $('form').hidden = true; $('paydone').style.display = 'block'; $('sheet').querySelector('.panel').scrollTop = 0;
+    $('paydone').innerHTML = `<b>You're booked!</b><br>I look forward to seeing you on the mat on ${esc(fmt(st, {weekday: 'long', day: 'numeric', month: 'long'}))} at ${esc(timeOf(st))}.` + ADDRESS_HTML;
     render();
   } catch (err) {
     $('ferr').textContent = BOOK_ERRORS[err.message] || 'Something went wrong and you are not booked yet. Please try again.';
@@ -458,8 +459,9 @@ async function bookFree(name, email, phone) {
     spots[current.id] = Math.max((spots[current.id] ?? current.capacity) - 1, 0);
     booked.add(String(current.id));
     $('fpay').textContent = 'Booked';
-    $('fmsg').style.display = 'block';
-    $('fmsg').innerHTML = `<b>You're booked!</b><br>${body.rescheduled ? 'I cancelled your earlier free class. ' : ''}I look forward to seeing you on the mat on ${esc(fmt(st, {weekday: 'long', day: 'numeric', month: 'long'}))} at ${esc(timeOf(st))}.` + ADDRESS_HTML;
+    /* Show the confirmation at the top of the window, in place of the form, so nobody has to scroll to see it. */
+    $('form').hidden = true; $('paydone').style.display = 'block'; $('sheet').querySelector('.panel').scrollTop = 0;
+    $('paydone').innerHTML = `<b>You're booked!</b><br>${body.rescheduled ? 'I cancelled your earlier free class. ' : ''}I look forward to seeing you on the mat on ${esc(fmt(st, {weekday: 'long', day: 'numeric', month: 'long'}))} at ${esc(timeOf(st))}.` + ADDRESS_HTML;
     render(); window.yogaRefreshStatus?.();
   } catch (err) {
     $('fpay').disabled = false; total();
