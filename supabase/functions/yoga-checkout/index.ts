@@ -50,9 +50,13 @@ async function create(req: Request, b: any) {
     .select("id,kind,title,status,starts_at,ends_at,capacity,class_styles(name)").eq("id", b.session_id).maybeSingle();
   const closesAt = cls ? (admin ? new Date(cls.ends_at).getTime() : new Date(cls.starts_at).getTime() + 5 * 60000) : 0;
   if (!cls || cls.status !== "scheduled" || closesAt <= Date.now()) return json({ error: "CLASS_UNAVAILABLE" }, 400);
-  // Classes open for booking today and the next 6 days (Byron calendar days).
+  // Classes open for booking one month ahead (same day next month, Byron calendar days).
   const sydDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney" }).format(d);
-  if (!admin && sydDay(new Date(cls.starts_at)) > sydDay(new Date(Date.now() + 6 * 864e5))) return json({ error: "TOO_FAR_AHEAD" }, 400);
+  const [yy, mm, dd] = sydDay(new Date()).split("-").map(Number);
+  const lastDay = new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate();
+  // Launch: the first month of classes (21 January to 21 February 2027) can be booked straight away.
+  const until = [new Date(Date.UTC(yy, mm, Math.min(dd, lastDay), 12)).toISOString().slice(0, 10), "2027-02-21"].sort()[1];
+  if (!admin && sydDay(new Date(cls.starts_at)) > until) return json({ error: "TOO_FAR_AHEAD" }, 400);
 
   const { count } = await db.from("class_bookings").select("id", { count: "exact", head: true })
     .eq("session_id", cls.id).in("status", ["booked", "attended"]);

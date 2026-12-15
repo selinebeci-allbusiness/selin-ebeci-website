@@ -34,11 +34,17 @@ const timeOf = d => fmt(d, {hour:'numeric', minute:'2-digit'}).replace(' ', '').
 let sessions = [], products = [], spots = {}, live = false;
 /* Classes the logged-in student has booked (filled by the login script). */
 const booked = new Set();
-let weekStart, selectedDay = null, current = null;
+let classDays = [], selectedDay = null, current = null;
 
 const addDays = (d, n) => { const x = new Date(d); x.setUTCDate(x.getUTCDate() + n); return x; };
 const key = d => d.toISOString().slice(0, 10);
 const noonOf = s => new Date(s + 'T12:00:00Z');
+/* One calendar month on (or back) from a date, e.g. 15 Dec -> 15 Jan (31 Jan -> 28 Feb). */
+const shiftMonth = (k, n) => { const [y, m, d] = k.split('-').map(Number); const last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last), 12)).toISOString().slice(0, 10); };
+/* Launch: the first month of classes (to 21 February 2027) can be booked straight away. */
+const LAUNCH_OPEN_UNTIL = '2027-02-21';
+const monthAhead = k => [shiftMonth(k, 1), LAUNCH_OPEN_UNTIL].sort()[1], monthBack = k => shiftMonth(k, -1);
 
 async function sb(path, opts = {}) {
   const r = await fetch(SB_URL + path, {...opts, headers: {apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY,
@@ -48,33 +54,31 @@ async function sb(path, opts = {}) {
 }
 
 async function load() {
-  /* Booking stays open until 5 minutes after a class starts; bookings open 7 days ahead.
-     Before the first class, the first week of classes shows with the date its bookings open. */
-  const from = new Date(Date.now() - 5*60000).toISOString(), ahead = new Date(Date.now() + 70*864e5).toISOString();
+  /* Booking stays open until 5 minutes after a class starts; bookings open one month ahead.
+     The timetable shows the next 8 class days (Thursdays and Saturdays), side by side, with no arrows. */
+  const from = new Date(Date.now() - 5*60000).toISOString(), ahead = new Date(Date.now() + 120*864e5).toISOString();
   const today = ymd(new Date());
   try {
     const s = await sb('/rest/v1/class_sessions?select=id,kind,title,description,starts_at,ends_at,capacity,teachers(name,photo_url),class_styles(slug,name,description)&status=eq.scheduled&kind=eq.class&starts_at=gte.' + encodeURIComponent(from) + '&starts_at=lt.' + encodeURIComponent(ahead) + '&order=starts_at');
-    const firstDay = s.length && ymd(new Date(s[0].starts_at)) > today ? ymd(new Date(s[0].starts_at)) : today;
-    const lastDay = key(addDays(noonOf(firstDay), 6));
-    weekStart = noonOf(firstDay);
     s.forEach(x => { x.teacher_name = x.teachers?.name || null; x.teacher_photo = x.teachers?.photo_url || null; });
-    sessions = s.filter(x => ymd(new Date(x.starts_at)) <= lastDay);
+    classDays = [...new Set(s.map(x => ymd(new Date(x.starts_at))).filter(k => [4, 6].includes(noonOf(k).getUTCDay())))].slice(0, 8);
+    sessions = s.filter(x => classDays.includes(ymd(new Date(x.starts_at))));
+    const lastDay = classDays[classDays.length - 1] || today;
     const [p, sp] = await Promise.all([
       sb('/rest/v1/rpc/bookable_products', {method: 'POST', body: '{}'}),
       sb('/rest/v1/rpc/class_spots', {method: 'POST', body: JSON.stringify({p_from: from, p_to: new Date(noonOf(lastDay).getTime() + 2*864e5).toISOString()})})
     ]);
     products = p; window.allProducts = p; live = true;
     sp.forEach(r => spots[r.session_id] = r.spots_left);
-    if (firstDay > today) {
+    if (classDays[0] && classDays[0] > today && classDays[0] <= '2027-01-21') {
       $('notice').hidden = false;
-      $('notice').textContent = 'Classes start on ' + fmt(noonOf(firstDay), {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}) + '.';
+      $('notice').textContent = 'Classes start on ' + fmt(noonOf(classDays[0]), {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}) + '.';
     }
   } catch (e) {
-    weekStart = noonOf(today);
     $('notice').hidden = false;
     $('notice').textContent = 'The timetable could not be loaded just now. Please refresh the page, or email yoga@selinebeci.com.';
   }
-  selectedDay = sessions[0] ? ymd(new Date(sessions[0].starts_at)) : key(weekStart);
+  selectedDay = classDays[0] || null;
   if (sessions.some(x => ymd(new Date(x.starts_at)) === ymd(new Date()))) selectedDay = ymd(new Date());
   render();
   /* Coming back from Google sign-in started in the Book now window: reopen that class. */
@@ -87,19 +91,18 @@ async function load() {
 }
 
 function render() {
-  const days = [...Array(7)].map((_, i) => addDays(weekStart, i));
   const byDay = {};
   sessions.forEach(s => (byDay[ymd(new Date(s.starts_at))] ||= []).push(s));
-  $('days').innerHTML = days.map(d => {
-    const k = key(d);
-    return `<button class="day${byDay[k] ? ' has' : ''}${selectedDay === k ? ' on' : ''}" data-d="${k}" aria-pressed="${selectedDay === k}">
-      <small>${d.toLocaleDateString('en-AU', {weekday: 'short', timeZone: 'UTC'})}</small><b>${d.getUTCDate()}</b></button>`;
+  $('days').innerHTML = classDays.map(k => {
+    const d = noonOf(k);
+    return `<button class="day has${selectedDay === k ? ' on' : ''}" data-d="${k}" aria-pressed="${selectedDay === k}">
+      <small>${d.toLocaleDateString('en-AU', {weekday: 'short', timeZone: 'UTC'})}</small><b>${d.getUTCDate()}</b><small>${d.toLocaleDateString('en-AU', {month: 'short', timeZone: 'UTC'})}</small></button>`;
   }).join('');
-  $('range').textContent = days[0].toLocaleDateString('en-AU', {day: 'numeric', month: 'long', timeZone: 'UTC'}) + ' to ' +
-    days[6].toLocaleDateString('en-AU', {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'});
+  $('range').textContent = classDays.length ? noonOf(classDays[0]).toLocaleDateString('en-AU', {day: 'numeric', month: 'long', timeZone: 'UTC'}) + ' to ' +
+    noonOf(classDays[classDays.length - 1]).toLocaleDateString('en-AU', {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'}) : '';
   const k = selectedDay, list = byDay[k];
   $('list').innerHTML = list ? `<div class="dayhead"><b>${noonOf(k).toLocaleDateString('en-AU', {weekday: 'long', timeZone: 'UTC'})}</b> ${noonOf(k).toLocaleDateString('en-AU', {day: 'numeric', month: 'long', timeZone: 'UTC'})}</div>` +
-    list.map(card).join('') : '<div class="empty">No classes on this day. Classes are on Thursdays and Saturdays.</div>';
+    list.map(card).join('') : '<div class="empty">No classes coming up yet. Please check back soon.</div>';
 }
 
 /* Book / Booked + Cancel / Closed. Cancelling 12+ hours ahead is free (the class goes back to the plan);
@@ -117,8 +120,8 @@ function sideFor(s, left) {
     return '<div class="row"><button class="book" disabled>Booked</button><button class="cancel" data-cancel="' + esc(id) + '">Cancel</button></div>';
   }
   if (start + 5 * 60000 <= now) return '<button class="book" disabled>Closed</button>';
-  /* Bookings open 7 days before the class starts. */
-  if (ymd(new Date(start)) > ymd(new Date(now + 6 * 864e5))) return `<button class="book" disabled title="Bookings open 7 days before the class">Opens ${esc(fmt(new Date(start - 6 * 864e5), {weekday: 'short', day: 'numeric', month: 'short'}))}</button>`;
+  /* Bookings open one month before the class (same day of the month). */
+  if (ymd(new Date(start)) > monthAhead(ymd(new Date(now)))) return `<button class="book" disabled title="Bookings open one month before the class">Opens ${esc(fmt(noonOf(monthBack(ymd(new Date(start)))), {weekday: 'short', day: 'numeric', month: 'short'}))}</button>`;
   return `<button class="book" data-id="${esc(id)}" ${left ? '' : 'disabled'}>${left ? 'Book now' : 'Full'}</button>`;
 }
 
@@ -189,7 +192,7 @@ function openCheckout(id) {
 }
 
 const BOOK_ERRORS = {ALREADY_BOOKED: 'You are already booked into this class.', CLASS_FULL: 'Sorry, this class has just filled up.',
-  TOO_FAR_AHEAD: 'Bookings open 7 days before the class.', NOT_LOGGED_IN: 'Please log in first.',
+  TOO_FAR_AHEAD: 'Bookings open one month before the class.', NOT_LOGGED_IN: 'Please log in first.',
   WEEKLY_PLAN_USED: 'Your One Class a Week is already used for that week, so please choose a Drop In to come to this class too.',
   NO_PACKAGE: 'Your plan does not cover this class. Please choose another option.'};
 
@@ -257,7 +260,7 @@ $('form').addEventListener('submit', e => {
 /* Paid options: Stripe's payment form opens inside the booking window (Embedded Checkout). */
 const PAY_ERRORS = {
   CLASS_FULL: 'Sorry, this class has just filled up. Please pick another time.',
-  TOO_FAR_AHEAD: 'Bookings open 7 days before the class. Please pick a class in the next week.',
+  TOO_FAR_AHEAD: 'Bookings open one month before the class. Please pick an earlier class.',
   CLASS_UNAVAILABLE: 'Sorry, this class can no longer be booked. Please pick another time.',
   ALREADY_BOOKED: 'You are already booked into this class.',
   ALREADY_SUBSCRIBED: 'You already have this weekly plan. Log in and choose "Use my plan" to book.',
