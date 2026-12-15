@@ -1,15 +1,20 @@
 <!-- {"title":"Yoga with Selin at Coorabell Hall","description":"Join Selin Ebeci for yoga at Coorabell Hall in the Byron hinterland. Explore drop-in classes and weekly yoga memberships.","path":"/yoga","og":"yoga-with-selin.jpg"} -->
 
+<link rel="stylesheet" href="/assets/yoga.css">
+
+<aside class="yoga-launch" aria-label="First class date">
+  <div class="wrap"><strong>Classes start in January</strong><time datetime="2027-01-21">Thursday 21 January 2027</time></div>
+</aside>
+
 <section class="page-hero">
   <div class="wrap">
     <div>
       <span class="label">Coorabell Hall · Byron hinterland</span>
       <h1>Yoga with Selin</h1>
       <p class="lead">Make time to move, breathe and slow down. Join me on the mat at Coorabell Hall for a local yoga practice you can make your own.</p>
-      <p><strong>Classes start <time datetime="2027-01-21">Thursday 21 January 2027</time>.</strong></p>
       <div class="btn-row">
-        <a class="btn" href="#plans">Explore class plans</a>
-        <a class="btn ghost" href="mailto:yoga@selinebeci.com?subject=Coorabell%20yoga%20class%20times">Ask about class times</a>
+        <a class="btn" href="#classes">See the timetable</a>
+        <a class="btn ghost" href="#student-login">Student login</a>
       </div>
     </div>
     <img src="/assets/img/yoga-with-selin.jpg" alt="Selin smiling as she rolls out a yoga mat" width="815" height="1050" fetchpriority="high" style="object-position:center 35%">
@@ -27,21 +32,68 @@
         <h3>Drop In</h3>
         <p><strong>$30</strong> per class</p>
         <p>Join a single class whenever it suits you.</p>
-        <a class="text-link" href="mailto:yoga@selinebeci.com?subject=Coorabell%20yoga%20%E2%80%93%20Drop%20In">Enquire about Drop In</a>
+        <a class="btn ghost" href="#classes" data-yoga-plan="drop-in">Choose Drop In</a>
       </article>
       <article class="offer-card">
         <h3>One Class a Week</h3>
         <p><strong>$20</strong> per week</p>
         <p>A weekly subscription for one Coorabell class each week.</p>
-        <a class="text-link" href="mailto:yoga@selinebeci.com?subject=Coorabell%20yoga%20%E2%80%93%20One%20Class%20a%20Week">Enquire about One Class a Week</a>
+        <a class="btn ghost" href="#classes" data-yoga-plan="one-class-weekly">Choose One Class a Week</a>
       </article>
       <article class="offer-card">
         <h3>Unlimited</h3>
         <p><strong>$30</strong> per week</p>
         <p>A weekly subscription for unlimited Coorabell yoga classes.</p>
-        <a class="text-link" href="mailto:yoga@selinebeci.com?subject=Coorabell%20yoga%20%E2%80%93%20Unlimited">Enquire about Unlimited</a>
+        <a class="btn ghost" href="#classes" data-yoga-plan="unlimited-weekly">Choose Unlimited</a>
       </article>
     </div>
+  </div>
+</section>
+
+<section class="section yoga-scheduling" id="classes">
+  <div class="wrap">
+    <div class="yoga-panel-heading">
+      <h2>Class timetable</h2>
+      <a class="text-link" href="#student-login" id="yoga-account-link">Student login</a>
+    </div>
+    <p id="yoga-plan-label" hidden></p>
+    <p id="yoga-class-note" role="status">Loading the Coorabell timetable…</p>
+    <div id="yoga-class-list"></div>
+    <section class="yoga-student" id="student-login" aria-labelledby="yoga-login-title">
+      <div class="yoga-panel-heading">
+        <h3 id="yoga-login-title">Student login</h3>
+        <button type="button" class="btn ghost" id="yoga-sign-out" hidden>Sign out</button>
+      </div>
+      <form id="yoga-auth-form">
+        <label>Email <input name="email" type="email" autocomplete="username" required></label>
+        <label id="yoga-password-field">Password <input name="password" type="password" autocomplete="current-password" required></label>
+        <div class="btn-row">
+          <button type="submit" class="btn" id="yoga-auth-submit">Sign in</button>
+          <button type="button" class="btn ghost" id="yoga-create-account">Create account</button>
+        </div>
+        <button type="button" class="yoga-text-button" id="yoga-reset-password">Forgot password?</button>
+      </form>
+      <p id="yoga-status" role="status" aria-live="polite"></p>
+      <div id="yoga-account" hidden></div>
+    </section>
+    <dialog class="yoga-dialog" id="yoga-class-dialog" aria-labelledby="yoga-class-title">
+      <div class="yoga-panel-heading">
+        <h3 id="yoga-class-title">Book a class</h3>
+        <form method="dialog"><button class="yoga-text-button" type="submit">Close</button></form>
+      </div>
+      <div id="yoga-class-choice"></div>
+      <p id="yoga-checkout-status" role="status"></p>
+      <div id="yoga-stripe"></div>
+    </dialog>
+  </div>
+</section>
+
+<section class="section band" id="yoga-updates">
+  <div class="wrap narrow center">
+    <h2>Get yoga updates</h2>
+    <p>Get class announcements and news from Yoga with Selin by email.</p>
+    <div class="ml-embedded" data-form="VXJOFe"></div>
+    <a class="text-link" href="https://preview.mailerlite.io/forms/2869710/206898595165636055/share">Open the signup form</a>
   </div>
 </section>
 
@@ -54,7 +106,16 @@
     </div>
     <div>
       <h2>Get in touch</h2>
-      <p>For class times, what to bring, or help choosing a plan, email me at <a href="mailto:yoga@selinebeci.com">yoga@selinebeci.com</a>.</p>
+      <p>For what to bring or help choosing a plan, email me at <a href="mailto:yoga@selinebeci.com">yoga@selinebeci.com</a>.</p>
     </div>
   </div>
 </section>
+
+<script>
+window.ml = window.ml || function () { (window.ml.q = window.ml.q || []).push(arguments); };
+window.ml('account', '2869710');
+</script>
+<script async src="https://assets.mailerlite.com/js/universal.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.93.3/dist/umd/supabase.js"></script>
+<script defer src="https://js.stripe.com/v3/"></script>
+<script defer src="/assets/yoga.js"></script>
