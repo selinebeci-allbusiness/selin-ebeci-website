@@ -318,7 +318,7 @@ async function confirmPayment(id) {
   const c = res.class, when = c ? fmt(new Date(c.starts_at), {weekday: 'long', day: 'numeric', month: 'long'}) + ' at ' + timeOf(new Date(c.starts_at)) : '';
   window.yogaRefreshStatus?.();
   if (res.status === 'booked') {
-    if (c) { booked.add(String(c.id)); spots[c.id] = Math.max((spots[c.id] ?? 15) - 1, 0); render(); }
+    if (c) { booked.add(String(c.id)); spots[c.id] = Math.max((spots[c.id] ?? 40) - 1, 0); render(); }
     return `<b>Payment received, you're booked!</b><br>I look forward to seeing you on the mat on ${esc(when)}. ` +
       (res.kind === 'membership' ? 'Your ' + esc(res.product) + ' is active: log in and choose "Use my ' + esc(res.product) + '" to book more classes. ' : '') +
       'A receipt is on its way to your email.' + ADDRESS_HTML;

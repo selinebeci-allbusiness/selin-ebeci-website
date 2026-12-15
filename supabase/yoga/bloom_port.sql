@@ -409,7 +409,7 @@ grant execute on all functions in schema yoga to service_role;
 -- Weekly timetable from Thursday 21 January 2027: Thursday 7:30am and Saturday 10am, 60 minutes, 15 spots.
 insert into yoga.class_series (kind, style_id, teacher_id, location_id, weekday, start_time, duration_minutes, capacity, valid_from)
 select 'class', (select id from yoga.class_styles where slug = 'yoga'), (select id from yoga.teachers limit 1),
-       (select id from yoga.locations limit 1), w, t::time, 60, 15, date '2027-01-21'
+       (select id from yoga.locations limit 1), w, t::time, 60, 40, date '2027-01-21'
   from (values (4, '07:30'), (6, '10:00')) v(w, t);
 select yoga.generate_class_sessions(date '2027-01-21', date '2027-06-30');
 
