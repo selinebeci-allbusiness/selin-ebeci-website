@@ -294,16 +294,18 @@
     root.classList.add("sbk");
     var params = new URLSearchParams(location.search), token = params.get("token"), want = params.get("do");
     var clientDetails = null;
+    var supportEmail = location.hostname.endsWith("authenticselfhypnotherapy.com.au") ? "info@authenticselfhypnotherapy.com.au" : "hello@selinebeci.com";
     function render(nodes) {
       root.innerHTML = "";
       if (clientDetails) root.appendChild(clientDetails);
       nodes.forEach(function (n) { if (n) root.appendChild(n); });
     }
-    function contact() { return el("p", { class: "sbk-small" }, ["Need help? Call ", el("a", { href: "tel:+61466480926", text: "0466 480 926" }), " or email ", el("a", { href: "mailto:hello@selinebeci.com", text: "hello@selinebeci.com" }), "."]); }
+    function contact() { return el("p", { class: "sbk-small" }, ["Need help? Call ", el("a", { href: "tel:+61466480926", text: "0466 480 926" }), " or email ", el("a", { href: "mailto:" + supportEmail, text: supportEmail }), "."]); }
     if (!token) return render([el("p", { class: "sbk-error", text: "This link is missing its booking code. Please use the link in your confirmation email." })]);
     render([el("p", { class: "sbk-status", text: "Loading your booking…" })]);
     get({ action: "booking", token: token }).then(function (r) {
       var b = r.booking, at = b.appointment_types || {}, biz = b.businesses || {}, canceled = b.status === "canceled";
+      if (biz.email) supportEmail = biz.email;
       var client = b.client || {};
       if (client.first_name || client.email) {
         clientDetails = el("p", { class: "sbk-small" }, [

@@ -584,7 +584,7 @@ async function screen(biz: any, type: any, fields: any[], answers: Record<string
 // ---------- package sessions (paid packages; the client books with the private link from their payment email) ----------
 async function loadCredit(code: string) {
   if (!/^[0-9a-f-]{36}$/i.test(code)) return null;
-  const { data } = await sb.from("client_credits").select("id, code, sessions_total, sessions_used, expires_at, clients(id, first_name, last_name, email, phone, timezone)")
+  const { data } = await sb.from("client_credits").select("id, code, business_id, business:businesses(slug), sessions_total, sessions_used, expires_at, clients(id, first_name, last_name, email, phone, timezone)")
     .eq("code", code).maybeSingle();
   return data as any;
 }
@@ -596,6 +596,7 @@ async function handleCredit(code: string) {
   const expired = !!cr.expires_at && Date.parse(cr.expires_at) < Date.now();
   return json({
     first_name: cr.clients?.first_name ?? "", timezone: cr.clients?.timezone ?? null,
+    business: cr.business?.slug ?? "selin-ebeci",
     sessions_total: cr.sessions_total, sessions_used: cr.sessions_used,
     remaining: expired ? 0 : Math.max(0, (cr.sessions_total ?? 0) - (cr.sessions_used ?? 0)),
     upcoming: (up ?? []).map((b: any) => ({ start: b.starts_at, type: b.appointment_types?.name, token: b.manage_token })),
@@ -606,6 +607,7 @@ async function handleCreditBook(body: any, ctx: NonNullable<Awaited<ReturnType<t
   const code = String(body.credit ?? "").trim();
   const cr = await loadCredit(code);
   if (!cr) return json({ error: "This booking link isn't valid. Please use the link in your payment email, or call 0466 480 926." }, 400);
+  if (cr.business_id && cr.business_id !== biz.id) return json({ error: "Please use the booking link in your package email." }, 400);
   if (cr.sessions_used >= cr.sessions_total) return json({ error: "You've already booked all the sessions in your package. To book more, please contact Selin." }, 400);
   const c = cr.clients;
   const start = new Date(String(body.start));
