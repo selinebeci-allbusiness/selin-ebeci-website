@@ -23,6 +23,13 @@ const PLAN_NAMES = {'drop-in': 'a Drop In', 'one-class-weekly': 'One Class a Wee
     n.textContent = 'Pick a class below and tap Book now. ' + PLAN_NAMES[p][0].toUpperCase() + PLAN_NAMES[p].slice(1) + ' is already selected for you.';
   }
 }
+/* "Book a Free Class" (?offer=free): the timetable offers the First Class Free only, like Bloom's Free Class page. */
+const FREE_ONLY = new URLSearchParams(location.search).get('offer') === 'free';
+if (FREE_ONLY) {
+  document.documentElement.classList.add('free-only');
+  $('paynote').hidden = false;
+  $('paynote').textContent = 'Pick a class below and tap Book now to book your First Class Free.';
+}
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = c => '$' + (c % 100 ? (c/100).toFixed(2) : c/100);
 const fmt = (d, o) => new Intl.DateTimeFormat('en-AU', {timeZone: TZ, ...o}).format(d);
@@ -150,6 +157,13 @@ function pkgFor(s) {
 
 function optionsFor(s) {
   const all = window.yogaProducts || window.allProducts || [];
+  /* Book a Free Class: First Class Free only. Once a logged-in student has used their free class,
+     the database leaves it out and they see the regular plans instead. */
+  if (FREE_ONLY && !window.yogaForceAll) {
+    const f = all.find(p => p.slug === 'first-class-free');
+    if (f) return [f];
+    if (!window.yogaProducts) return [];
+  }
   const mine = pkgFor(s);
   const own = mine ? [{slug: 'my-package', name: 'Use my ' + mine.name, description: mine.detail, price_cents: 0, own: true}] : [];
   /* A weekly plan they already have isn't offered again. */
@@ -159,13 +173,18 @@ function optionsFor(s) {
 
 function paintOpts() {
   const opts = optionsFor(current);
+  const usedFree = FREE_ONLY && opts.length && !opts.some(p => p.slug === 'first-class-free');
+  const freeView = FREE_ONLY && !usedFree && !window.yogaForceAll;
+  document.documentElement.classList.toggle('free-only', freeView);
+  $('payStep').textContent = freeView ? '1. Your class: First Class Free' : '1. Choose how to pay';
   $('rest').hidden = !opts.length;
-  $('opts').innerHTML = !opts.length ? '<p class="opt-empty">Plans could not be loaded. Please refresh the page, or email yoga@selinebeci.com to book.</p>'
+  $('opts').innerHTML = (usedFree ? '<div class="opt-note">You have already had your First Class Free. Choose a plan below to book this class.</div>' : '') +
+    (!opts.length ? '<p class="opt-empty">Plans could not be loaded. Please refresh the page, or email yoga@selinebeci.com to book.</p>'
     : opts.map((p, i) => `<label class="opt">
       <input type="radio" name="opt" value="${esc(p.slug)}" ${i === 0 ? 'checked' : ''}>
       <div><b>${esc(p.name)}</b><span>${esc(p.description || '')}</span></div>
       <div class="amt">${p.own ? 'Included' : p.price_cents ? money(p.price_cents) : 'Free'}${p.billing_interval ? '<span> /' + esc(p.billing_interval) + '</span>' : ''}</div>
-    </label>`).join('');
+    </label>`).join(''));
   /* Links from the plan cards can pick the plan: ?package=unlimited-weekly */
   const wantPkg = new URLSearchParams(location.search).get('package');
   const pick = wantPkg && [...$('opts').querySelectorAll('input[name="opt"]')].find(r => r.value === wantPkg);
@@ -182,13 +201,14 @@ function openCheckout(id) {
   $('ctitle').textContent = current.title || current.class_styles.name;
   $('csum').textContent = fmt(st, {weekday: 'long', day: 'numeric', month: 'long'}) + ', ' + timeOf(st) + ' to ' + timeOf(new Date(current.ends_at)) + ' · ' + LOCATION;
   closePay(); $('paydone').style.display = 'none';
-  $('fmsg').style.display = 'none'; $('ferr').textContent = ''; $('fpay').disabled = false;
+  $('fmsg').style.display = 'none'; $('ferr').textContent = ''; $('fpay').disabled = false; lastChanceOk = false; rescheduleOk = false;
+  document.querySelectorAll('input[name=where]').forEach(r => r.checked = false);
   $('form').hidden = false;
   paintOpts(); $('sheet').classList.add('open'); document.documentElement.classList.add('yt-lock'); $('close').focus();
   document.dispatchEvent(new Event('yoga:checkout'));
   /* Logged in with a plan that covers this class: book straight away, no plan choice. */
   const mine = pkgFor(current);
-  if (mine) quickBook(mine);
+  if (mine && !(FREE_ONLY && optionsFor(current).some(p => p.slug === 'first-class-free'))) quickBook(mine);
 }
 
 const BOOK_ERRORS = {ALREADY_BOOKED: 'You are already booked into this class.', CLASS_FULL: 'Sorry, this class has just filled up.',
@@ -220,7 +240,21 @@ function total() {
   const p = optionsFor(current).find(x => x.slug === sel.value);
   $('ftotal').textContent = p.own ? 'Included in your ' + (pkgFor(current)?.name || 'plan')
     : p.price_cents ? money(p.price_cents) + (p.billing_interval ? ' a ' + p.billing_interval : '') : 'Free';
-  $('fpay').textContent = p.own ? 'Book this class' : p.price_cents ? 'Continue to payment' : 'Book this class';
+  $('fpay').textContent = p.own ? 'Book this class' : p.price_cents ? 'Continue to payment' : 'Confirm my free class';
+  localCheck();
+}
+
+/* First Class Free is for locals only: ask, and block the rest of the form for visitors. */
+function localCheck() {
+  const sel = document.querySelector('input[name=opt]:checked');
+  const free = !!sel && sel.value === 'first-class-free';
+  const where = document.querySelector('input[name=where]:checked')?.value;
+  $('local').hidden = !free;
+  $('detailsStep').textContent = (free ? '3' : '2') + '. Your details';
+  $('away').hidden = !(free && where === 'visiting');
+  const locked = free && where !== 'local';
+  $('rest').classList.toggle('blocked', locked);
+  $('rest').inert = locked;
 }
 
 const closeSheet = () => { closePay(); $('sheet').classList.remove('open'); document.documentElement.classList.remove('yt-lock'); };
@@ -247,12 +281,23 @@ document.addEventListener('click', e => {
 $('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('authSheet').classList.contains('open')) closeSheet(); });
 $('opts').addEventListener('change', total);
+$('local').addEventListener('change', localCheck);
+$('toDropIn').addEventListener('click', () => {
+  document.documentElement.classList.remove('free-only');
+  let d = document.querySelector('input[name=opt][value=drop-in]');
+  if (!d) { window.yogaForceAll = true; paintOpts(); window.yogaForceAll = false; d = document.querySelector('input[name=opt][value=drop-in]'); }
+  if (d) { d.checked = true; total(); d.focus(); }
+});
 $('form').addEventListener('submit', e => {
   e.preventDefault();
   const name = $('fname').value.trim(), email = $('femail').value.trim();
   if (!name || !/^\S+@\S+\.\S+$/.test(email)) { $('ferr').textContent = 'Please add your name and a valid email.'; return; }
   $('ferr').textContent = '';
   const choice = document.querySelector('input[name=opt]:checked')?.value;
+  if (choice === 'first-class-free') {
+    if (!document.querySelector('input[name=where]:checked')) { $('ferr').textContent = 'Please tell us whether you are local or visiting.'; return; }
+    bookFree(name, email, $('fphone').value.trim()); return;
+  }
   if (choice === 'my-package') { bookWithMine(); return; }
   payWithStripe(choice, name, email, $('fphone').value.trim());
 });
@@ -356,6 +401,54 @@ async function bookWithMine() {
   } catch (err) {
     $('ferr').textContent = BOOK_ERRORS[err.message] || 'Something went wrong and you are not booked yet. Please try again.';
     $('fpay').disabled = false; total();
+  }
+}
+
+/* First Class Free: no payment, so book the spot straight away. */
+const FREE_ERRORS = {
+  FREE_CLASS_USED: 'You have already had your free class. Choose a Drop In or a weekly plan to book this class.',
+  FREE_CLASS_NOT_ELIGIBLE: 'The First Class Free is for people new to my classes. As you have been before, please choose a Drop In or a weekly plan.',
+  ALREADY_BOOKED: 'You are already booked into this class.',
+  CLASS_FULL: 'Sorry, this class has just filled up. Please pick another time.',
+  TOO_FAR_AHEAD: 'Bookings open one month before the class. Please pick an earlier class.',
+  CLASS_UNAVAILABLE: 'Sorry, this class can no longer be booked. Please pick another time.',
+  BAD_EMAIL: 'Please add a valid email.', BAD_NAME: 'Please add your name.'
+};
+let lastChanceOk = false, rescheduleOk = false;
+async function bookFree(name, email, phone) {
+  if (!live) { $('ferr').textContent = 'Bookings are not available right now. Please try again soon.'; return; }
+  $('fpay').disabled = true; $('fpay').textContent = 'Booking…';
+  try {
+    const token = (await window.yogaAccessToken?.()) || SB_KEY;
+    const r = await fetch(SB_URL + '/rest/v1/rpc/book_free_class', {method: 'POST',
+      headers: {apikey: SB_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'Content-Profile': 'yoga'},
+      body: JSON.stringify({p_session_id: current.id, p_name: name, p_email: email, p_phone: phone || null,
+        p_confirm_last_chance: lastChanceOk, p_reschedule: rescheduleOk})});
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) { const er = new Error(body.message || 'ERROR'); er.details = body.details; throw er; }
+    const st = new Date(current.starts_at);
+    spots[current.id] = Math.max((spots[current.id] ?? current.capacity) - 1, 0);
+    booked.add(String(current.id));
+    $('fpay').textContent = 'Booked';
+    $('fmsg').style.display = 'block';
+    $('fmsg').innerHTML = `<b>You're booked!</b><br>${body.rescheduled ? 'I cancelled your earlier free class. ' : ''}I look forward to seeing you on the mat on ${esc(fmt(st, {weekday: 'long', day: 'numeric', month: 'long'}))} at ${esc(timeOf(st))}.` + ADDRESS_HTML;
+    render(); window.yogaRefreshStatus?.();
+  } catch (err) {
+    $('fpay').disabled = false; total();
+    if (err.message === 'FREE_CLASS_BOOKED') {
+      rescheduleOk = true;
+      $('ferr').innerHTML = `<b>You already have a free class booked:</b> ${esc(err.details || 'an upcoming class')}. Would you like to cancel that booking and book this class instead?`;
+      $('fpay').textContent = 'Yes, cancel it and book this class';
+      return;
+    }
+    if (err.message === 'LOGIN_TO_RESCHEDULE') { rescheduleOk = false; $('ferr').textContent = 'To move your free class, please log in first with the email you booked with, then try again.'; return; }
+    if (err.message === 'LAST_CHANCE_CONFIRM') {
+      lastChanceOk = true;
+      $('ferr').innerHTML = '<b>Please note:</b> you booked a free class before and did not come. This is your last chance to book a First Class Free. If you can make it, tap the button again to confirm.';
+      $('fpay').textContent = 'Book my last free class';
+      return;
+    }
+    $('ferr').textContent = FREE_ERRORS[err.message] || 'Something went wrong and you are not booked yet. Please try again.';
   }
 }
 

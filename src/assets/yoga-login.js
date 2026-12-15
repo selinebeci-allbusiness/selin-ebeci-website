@@ -78,6 +78,9 @@ $('form').addEventListener('submit', async e => {
   if (user) return;
   e.preventDefault(); e.stopImmediatePropagation();
   const err = t => { $('ferr').textContent = t; };
+  if ($('rest').inert) return;
+  const freeSel = document.querySelector('input[name=opt]:checked')?.value === 'first-class-free';
+  if (freeSel && !document.querySelector('input[name=where]:checked')) return err('Please tell us whether you are local or visiting.');
   const email = $('cEmail').value.trim(), pw = $('cPass').value, name = $('cName').value.trim(), phone = $('cPhone').value.trim();
   if (!/^\S+@\S+\.\S+$/.test(email)) return err('Please add a valid email.');
   if (pw.length < 8) return err('Your password needs at least 8 characters.');

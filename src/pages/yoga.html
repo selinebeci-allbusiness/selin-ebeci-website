@@ -9,7 +9,10 @@
       <h2>Classes start on Thursday 21 January 2027.</h2>
       <p>Thursdays at 7:30am and Saturdays at 10am at Coorabell Hall.</p>
     </div>
-    <a class="btn" href="#classes">See the timetable</a>
+    <div class="btn-row">
+      <a class="btn" href="/yoga/?offer=free#classes" data-yt-free>Book a Free Class</a>
+      <a class="btn ghost" href="#yoga-updates">Join the waitlist</a>
+    </div>
   </div>
 </section>
 
@@ -20,7 +23,7 @@
       <h1>Yoga with Selin</h1>
       <p class="lead">Make time to move, breathe and slow down. Join me on the mat at Coorabell Hall for a local yoga practice you can make your own.</p>
       <div class="btn-row">
-        <a class="btn" href="#classes">See the timetable</a>
+        <a class="btn" href="/yoga/?offer=free#classes" data-yt-free>Book a Free Class</a>
         <a class="btn ghost" href="#login" data-yt-login>Member login</a>
       </div>
     </div>
@@ -81,6 +84,13 @@
     <form id="form" novalidate>
       <div class="ystep" id="payStep">1. Choose how to pay</div>
       <div id="opts"></div>
+      <div class="local" id="local" hidden>
+        <div class="ystep" id="whereStep">2. Where are you based?</div>
+        <p class="why">The First Class Free is for locals, so you can get to know the class and keep coming.</p>
+        <label><input type="radio" name="where" value="local"> I live locally (Byron Shire and surrounds)</label>
+        <label><input type="radio" name="where" value="visiting"> I'm visiting</label>
+        <div class="away" id="away" hidden>The First Class Free is only for locals. If you are visiting, please choose a <button type="button" id="toDropIn">Drop In</button> instead.</div>
+      </div>
       <div id="rest">
       <div class="ystep" id="detailsStep">2. Your details</div>
       <div class="who" id="cwho"></div>
@@ -147,8 +157,8 @@
 
 <section class="section band" id="yoga-updates">
   <div class="wrap narrow center">
-    <h2>Get yoga updates</h2>
-    <p>Get class announcements and news from Yoga with Selin by email.</p>
+    <h2>Join the waitlist</h2>
+    <p>Be the first to hear about new classes, workshops and news from Yoga with Selin.</p>
     <div class="ml-embedded" data-form="VXJOFe"></div>
     <a class="text-link" href="https://preview.mailerlite.io/forms/2869710/206898595165636055/share">Open the signup form</a>
   </div>
