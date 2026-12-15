@@ -1,19 +1,106 @@
-.yoga-launch { padding: clamp(22px, 4vw, 44px) 0; color: var(--paper); background: var(--olive-charcoal); text-align: center; }
-.yoga-launch strong { display: block; font-family: var(--heading); font-weight: 400; font-size: clamp(1.7rem, 4vw, 3.15rem); line-height: 1.14; }
-.yoga-launch time { display: block; margin-top: .5rem; font-size: clamp(1rem, 2vw, 1.25rem); }
-#classes, #student-login, #plans { scroll-margin-top: 110px; }
-.yoga-panel-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px; }
-.yoga-panel-heading h2, .yoga-panel-heading h3 { margin-bottom: 9px; }
-.yoga-student { margin-top: 40px; padding: clamp(18px, 4vw, 35px); background: white; border: 1px solid var(--mist); border-radius: var(--leaf); }
-#yoga-auth-form { max-width: 490px; }
-#yoga-auth-form label { display: grid; gap: .3rem; margin-bottom: .85rem; }
-#yoga-auth-form input { width: 100%; padding: .65rem .7rem; background: white; border: 1px solid var(--dark-ceramic-purple); font: inherit; color: var(--text); }
-.yoga-text-button { background: transparent; border: 0; padding: 4px 0; margin-top: 8px; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
-.yoga-class { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid var(--mist); padding: 15px 0; }
-.yoga-class strong { display: block; }
-.yoga-class p { margin: 3px 0 0; }
-.yoga-dialog { width: min(640px, calc(100% - 28px)); max-height: calc(100dvh - 38px); overflow: auto; padding: clamp(18px, 4vw, 32px); border: 1px solid var(--mist); border-radius: var(--leaf); color: var(--text); background: var(--paper); }
-.yoga-dialog::backdrop { background: rgba(36, 35, 29, .6); }
-.yoga-dialog label { display: block; margin: 12px 0; }
-.yoga-dialog .btn-row { margin-top: 15px; }
-#yoga-stripe:not(:empty) { min-height: 400px; }
+/* Yoga with Selin at Coorabell Hall. Selin Ebeci palette and type; real marble (marble-bg.jpg) behind the banner and hero.
+   The timetable and booking windows are Bloom Yoga Ballina's, restyled; everything is scoped under .yt. */
+
+/* Launch banner (like Bloom's "launching in February" strip), on marble. */
+.yoga-launch { position: relative; background: var(--mist) url(/assets/img/marble-bg.jpg) center/cover; color: var(--text); }
+.yoga-launch::before { content: ""; position: absolute; inset: 0; background: rgba(243,245,246,.55); }
+.yoga-launch .wrap { position: relative; display: flex; flex-wrap: wrap; gap: 20px 48px; align-items: center; justify-content: space-between; padding: 40px 0; }
+.yoga-launch .wrap > div { flex: 1 1 480px; min-width: 0; }
+.yoga-launch .label { margin: 0; }
+.yoga-launch h2 { margin: 6px 0 0; font-size: clamp(1.8rem, 3.4vw, 2.6rem); line-height: 1.15; color: var(--olive-charcoal); font-weight: 400; }
+.yoga-launch p:not(.label) { margin: 10px 0 0; max-width: 36em; }
+
+/* Hero on real marble. */
+.page-hero.yoga-hero { background: var(--mist) url(/assets/img/marble-bg.jpg) center/cover; }
+.page-hero.yoga-hero::after { background: linear-gradient(90deg, rgba(243,245,246,.7), rgba(243,245,246,.15)); opacity: 1; }
+
+/* Timetable section on soft marble. */
+.yt-section { background: var(--paper) url(/assets/img/marble-1.jpg) center/cover; }
+.yt-section::before { content: ""; position: absolute; inset: 0; background: rgba(243,245,246,.86); }
+.yt-section > .wrap { position: relative; }
+#classes, #plans { scroll-margin-top: 110px; }
+
+.yt { --card: #fff; --ink: var(--dark-purple-vein); --soft: var(--olive-charcoal); --muted: #7B7781; --line: #D7DEE4;
+  --tc: var(--olive-charcoal); --tcInk: var(--paper); --blush: var(--mist); --eucSoft: #E4E8E1; font-size: 16px; line-height: 1.6; }
+.yt { max-width: 860px; }
+.yt *, .yt *::before, .yt *::after { box-sizing: border-box; min-width: 0; }
+.yt-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.yt-head h2 { margin: 0; }
+.yt-authbar { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--soft); flex-wrap: wrap; }
+.yt .notice { background: var(--blush); color: var(--ink); border-radius: 10px 0; padding: 12px 16px; margin: 0 0 20px; font-size: 15px; }
+.yt .week { margin-bottom: 14px; }
+.yt .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.yt .day { border: 0; background: none; color: var(--ink); font: inherit; border-radius: 10px 0; padding: 6px 0; cursor: pointer; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.yt .day small { font-size: 13px; color: var(--muted); } .yt .day b { font-size: 18px; font-weight: 600; }
+.yt .day.has::after { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--tc); margin-top: 3px; }
+.yt .day.on { background: var(--tc); color: var(--tcInk); } .yt .day.on small { color: var(--tcInk); } .yt .day.on::after { background: var(--tcInk); }
+.yt .range { margin-bottom: 8px; color: var(--soft); font-size: 15px; }
+.yt button:focus-visible, .yt input:focus-visible { outline: 2px solid var(--dark-ceramic-purple); outline-offset: 2px; }
+.yt .dayhead { font-size: 15px; color: var(--soft); margin: 22px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.yt .dayhead b { color: var(--ink); font-weight: 700; }
+.yt .cls { display: grid; grid-template-columns: 60px minmax(0, 1fr) auto; gap: 14px; align-items: center; background: var(--card); border-radius: var(--leaf); padding: 18px; margin-bottom: 10px; box-shadow: 0 10px 30px -22px rgba(77,73,83,.5); }
+.yt .cls h3 { font-family: var(--heading); font-weight: 400; font-size: 20px; margin: 0 0 2px; line-height: 1.25; color: var(--ink); }
+.yt .avatar { width: 60px; height: 60px; border-radius: 50%; object-fit: cover; display: block; }
+.yt .avatar.initials { display: flex; align-items: center; justify-content: center; background: var(--coastal-blue); color: var(--ink); font-family: var(--heading); font-size: 22px; }
+.yt .lines p { margin: 0; color: var(--soft); font-size: 15px; line-height: 1.5; }
+.yt .few { color: var(--dark-ceramic-purple); font-weight: 800; }
+.yt .side { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; align-self: start; }
+.yt .side .row { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.yt .cancel { background: none; border: 1.5px solid var(--line); color: var(--soft); border-radius: 10px 0; font: inherit; font-size: 13px; padding: 0 10px; min-height: 30px; cursor: pointer; }
+.yt .cancel:hover { border-color: var(--tc); color: var(--tc); }
+.yt .cnote { font-size: 13px; color: var(--soft); max-width: 220px; margin: 0; text-align: right; }
+.yt .book { background: var(--tc); color: var(--tcInk); border: 1.5px solid var(--tc); border-radius: var(--leaf); padding: 0 20px; font: inherit; font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; min-height: 44px; white-space: nowrap; }
+.yt .book:not(:disabled):hover { background: var(--dark-purple-vein); border-color: var(--dark-purple-vein); }
+.yt .book:disabled { background: var(--line); border-color: var(--line); color: var(--muted); cursor: default; }
+.yt .cls .book { min-height: 38px; padding: 0 14px; font-size: 12.5px; }
+.yt .empty { background: var(--card); border-radius: var(--leaf); padding: 28px; text-align: center; color: var(--soft); }
+.yt .ghost { background: none; color: var(--tc); border: 1.5px solid var(--tc); border-radius: var(--leaf); padding: 0 16px; font: inherit; font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; min-height: 40px; text-decoration: none; display: inline-flex; align-items: center; }
+
+/* Booking and login windows. */
+.yt.sheet { position: fixed; inset: 0; background: rgba(77,73,83,.45); display: none; align-items: flex-end; justify-content: center; z-index: 100; max-width: none; }
+.yt.sheet.open { display: flex; }
+html.yt-lock { overflow: hidden; }
+.yt .panel { background: var(--paper); color: var(--ink); box-shadow: 0 12px 40px rgba(77,73,83,.25); width: min(560px, 100%); max-height: 92vh; overflow: auto; border-radius: 18px 18px 0 0; padding: 22px max(4vw, 18px) 28px; }
+@media (min-width: 640px) { .yt.sheet { align-items: center; } .yt .panel { border-radius: 18px 0; } }
+.yt .panel h2 { font-size: 28px; margin: 0 0 4px; color: var(--ink); }
+.yt .x { float: right; width: 44px; height: 44px; border: 0; background: #fff; border-radius: 50%; font-size: 20px; color: var(--ink); cursor: pointer; }
+.yt .sum { color: var(--soft); margin: 0 0 18px; font-size: 15px; }
+.yt .ystep { font-weight: 800; margin: 18px 0 8px; }
+.yt .opt { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; background: var(--card); border: 2px solid transparent; border-radius: 10px 0; padding: 14px; margin-bottom: 8px; cursor: pointer; }
+.yt .opt input { width: 20px; height: 20px; accent-color: var(--tc); margin: 0; }
+.yt .opt:has(input:checked) { border-color: var(--tc); }
+.yt .opt b { display: block; font-weight: 700; } .yt .opt span { font-size: 14px; color: var(--muted); }
+.yt .opt .amt { font-family: var(--heading); font-size: 20px; white-space: nowrap; text-align: right; }
+.yt .field { display: block; margin-bottom: 10px; }
+.yt .field span { display: block; font-size: 14px; color: var(--soft); margin-bottom: 4px; }
+.yt .field input { width: 100%; font: inherit; font-size: 16px; padding: 12px; border-radius: 10px 0; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+.yt .total { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
+.yt .total b { font-family: var(--heading); font-size: 24px; font-weight: 400; }
+.yt .pay { width: 100%; margin-top: 14px; }
+.yt #paybox { margin-top: 8px; } .yt #payback { margin: 0 0 12px; } .yt #stripeCheckout { min-height: 420px; }
+.yt .msg { background: var(--eucSoft); border-radius: 10px 0; padding: 12px 14px; margin-top: 14px; font-size: 15px; display: none; }
+.yt .err { color: var(--dark-ceramic-purple); font-size: 14px; min-height: 20px; margin-top: 6px; }
+.yt .google { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 10px 0; min-height: 48px; font: inherit; font-weight: 700; cursor: pointer; }
+.yt .lopt { border: 1px solid var(--line); border-radius: 12px 0; padding: 14px; }
+.yt .lopt-h { margin: 0 0 10px; font-weight: 700; font-size: 15px; color: var(--ink); }
+.yt .or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; margin: 16px 0; }
+.yt .or::before, .yt .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.yt .or.big { font-weight: 800; text-transform: uppercase; letter-spacing: .06em; margin: 12px 0; }
+.yt .tabs { display: flex; gap: 6px; margin: 6px 0 16px; }
+.yt .tabs button { flex: 1; min-height: 40px; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px 0; font: inherit; cursor: pointer; }
+.yt .tabs button[aria-pressed=true] { background: var(--tc); border-color: var(--tc); color: var(--tcInk); }
+.yt .who { background: var(--card); border-radius: 10px 0; padding: 14px; margin-bottom: 12px; }
+.yt .who p { margin: 0 0 10px; font-size: 15px; color: var(--soft); }
+.yt .who.out { background: none; padding: 0; margin-bottom: 0; }
+.yt .who.in { display: flex; justify-content: space-between; align-items: center; gap: 10px; } .yt .who.in p { margin: 0; }
+.yt .guest { font-size: 14px; color: var(--muted); margin: 4px 0 10px; }
+.yt .link { border: 0; background: none; color: var(--tc); font: inherit; font-size: 14px; padding: 6px 0; cursor: pointer; text-decoration: underline; }
+.yt .opt-empty { color: var(--soft); }
+@media (max-width: 600px) {
+  .yt .cls { grid-template-columns: 48px minmax(0, 1fr); gap: 10px; padding: 16px; }
+  .yt .avatar { width: 48px; height: 48px; }
+  .yt .cls .side { grid-column: 1 / -1; align-items: stretch; }
+  .yt .cls .side .book { width: 100%; }
+  .yt .day b { font-size: 16px; }
+}
+@media (prefers-reduced-motion: no-preference) { .yt .panel { animation: yt-up .25s ease-out; } @keyframes yt-up { from { transform: translateY(16px); opacity: 0; } } }

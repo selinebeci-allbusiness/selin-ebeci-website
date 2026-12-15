@@ -1,0 +1,179 @@
+<!-- {"title":"My Account · Yoga with Selin","description":"Your Coorabell yoga classes and plans.","path":"/yoga/account","hidden":true} -->
+
+<link rel="stylesheet" href="/assets/yoga.css">
+<style>
+.ya { padding-top: clamp(40px, 6vw, 80px); }
+.ya h1 { font-size: clamp(2.2rem, 4.6vw, 3.4rem); margin-bottom: 6px; }
+.ya .topbar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+.ya .topbar .home { margin-right: auto; color: var(--olive-charcoal); text-decoration: none; font-weight: 700; }
+.ya .lead { margin: 0 0 26px; color: var(--olive-charcoal); }
+.ya details.sec > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); margin: 22px 0 10px; }
+.ya details.sec > summary::-webkit-details-marker { display: none; }
+.ya details.sec > summary h2 { margin: 0 0 8px; font-size: 26px; }
+.ya details.sec > summary::after { content: "\25BE"; color: var(--olive-charcoal); font-size: 20px; transition: transform .2s; }
+.ya details.sec[open] > summary::after { transform: rotate(180deg); }
+.ya details.sec > summary .count { margin-left: auto; margin-right: 10px; color: var(--soft); font-size: 14px; }
+.ya .card { background: #fff; border-radius: 12px 0; padding: 16px 18px; margin-bottom: 10px; display: flex; justify-content: space-between; gap: 14px; align-items: center; }
+.ya .card b { display: block; font-weight: 700; } .ya .card span { color: var(--soft); font-size: 15px; }
+.ya .side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.ya .cancel.yes { background: var(--olive-charcoal); border-color: var(--olive-charcoal); color: #fff; }
+.ya .cnote { font-size: 14px; color: var(--soft); margin: 0; text-align: right; }
+.ya .details { display: block; } .ya .details dl { margin: 0; display: grid; grid-template-columns: 110px 1fr; gap: 8px 14px; }
+.ya .details dt { color: var(--soft); font-size: 15px; } .ya .details dd { margin: 0; font-weight: 700; word-break: break-word; }
+.ya .ytag { font-size: 13px; background: var(--eucSoft); border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+.ya details.card { display: block; padding: 0; }
+.ya details.card summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; gap: 14px; align-items: center; padding: 16px 18px; }
+.ya details.card summary::-webkit-details-marker { display: none; }
+.ya details.card summary .ytag::after { content: " \25BE"; } .ya details.card[open] summary .ytag::after { content: " \25B4"; }
+.ya details.card ul { margin: 0; padding: 0 18px 14px; list-style: none; border-top: 1px solid var(--line); }
+.ya details.card li { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 15px; color: var(--soft); display: flex; justify-content: space-between; gap: 10px; }
+.ya details.card li:last-child { border-bottom: 0; }
+.ya .empty a { color: var(--olive-charcoal); }
+</style>
+
+<section class="yt-section">
+  <div class="wrap yt ya">
+    <div class="topbar"><a class="home" href="/yoga/">&#8249; Yoga with Selin</a><a class="ghost" href="/yoga/#classes">Timetable</a><button class="ghost" id="logout" type="button" hidden>Log out</button></div>
+    <h1>My Account</h1>
+    <p class="lead" id="lead">Loading your account…</p>
+    <div id="out"></div>
+  </div>
+</section>
+
+<script type="module">
+/* My Account: reads only the logged-in student's own rows (enforced by the database's row level security). */
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+const sb = createClient('https://tcglzmwtmkylvhrxxosg.supabase.co', 'sb_publishable_RHOEkqHvd8CshT8TGewO9Q_Av9JtgDG', {db: {schema: 'yoga'}});
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TZ = 'Australia/Sydney';
+const when = (iso, o) => new Intl.DateTimeFormat('en-AU', {timeZone: TZ, ...o}).format(new Date(iso));
+const day = iso => when(iso, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'});
+const time = iso => when(iso, {hour: 'numeric', minute: '2-digit'}).replace(' ', '').toLowerCase();
+const money = c => '$' + (c % 100 ? (c/100).toFixed(2) : c/100);
+const card = (title, sub, tag) => `<div class="card"><div><b>${esc(title)}</b><span>${esc(sub)}</span></div>${tag ? `<span class="ytag">${esc(tag)}</span>` : ''}</div>`;
+/* Every section starts closed; open it with the arrow. */
+const section = (title, items, empty, noCount) => `<details class="sec"><summary><h2>${title}</h2><span class="count">${noCount ? '' : items.length || ''}</span></summary>` + (items.length ? items.join('') : `<div class="empty">${empty}</div>`) + '</details>';
+$('logout').onclick = async () => { await sb.auth.signOut(); location.href = '/yoga/'; };
+async function load() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) {
+    $('lead').textContent = 'Log in to see your classes and plans.';
+    $('out').innerHTML = '<a class="book" href="/yoga/#login" style="display:inline-flex;align-items:center;text-decoration:none">Member login</a>';
+    return;
+  }
+  $('logout').hidden = false;
+  const { data: student } = await sb.from('students').select('id,first_name,last_name,email,phone').eq('user_id', session.user.id).maybeSingle();
+  if (!student) {
+    $('lead').textContent = 'Signed in as ' + session.user.email + '.';
+    $('out').innerHTML = '<div class="empty">Your account is nearly ready. If you created it with an email and password, tap the link in the email we sent you, then come back here.</div>';
+    return;
+  }
+  $('lead').textContent = 'Hi ' + (student.first_name || '') + '. Here are your plans and classes.';
+  const [mem, passes, bookings] = await Promise.all([
+    sb.from('memberships').select('id,product_id,status,started_at,current_period_end,paused_until').order('started_at', {ascending: false}),
+    sb.from('student_passes').select('id,product_id,credits_total,credits_used,starts_at,expires_at,status,created_at').order('starts_at', {ascending: false}),
+    sb.from('class_bookings').select('id,session_id,status,paid_with,student_pass_id,membership_id,checked_in_at').neq('status', 'canceled')
+  ]);
+  const ids = [...new Set([...(mem.data || []), ...(passes.data || [])].map(x => x.product_id))];
+  const sids = (bookings.data || []).map(b => b.session_id);
+  const [prods, sess] = await Promise.all([
+    ids.length ? sb.from('products').select('id,name,price_cents,billing_interval,applies_to').in('id', ids) : {data: []},
+    sids.length ? sb.from('class_sessions').select('id,starts_at,ends_at,title,class_styles(name)').in('id', sids) : {data: []}
+  ]);
+  const P = Object.fromEntries((prods.data || []).map(p => [p.id, p]));
+  const S = Object.fromEntries((sess.data || []).map(s => [s.id, s]));
+  const now = new Date().toISOString();
+  const label = (b, s) => b.status === 'late_cancel' ? 'Late cancel' : s.starts_at >= now ? 'Booked - upcoming class'
+    : (b.checked_in_at || b.status === 'attended') ? 'Booked and Attended' : 'Booked - No show';
+  const memberships = (mem.data || []).filter(m => m.status !== 'canceled').map(m => {
+    const p = P[m.product_id] || {name: 'Weekly plan'};
+    const price = p.price_cents ? money(p.price_cents) + (p.billing_interval ? ' a ' + p.billing_interval : '') : '';
+    const sub = [price, 'since ' + day(m.started_at), m.current_period_end ? 'renews ' + day(m.current_period_end) : ''].filter(Boolean).join(' · ');
+    return card(p.name, sub, m.status === 'active' ? 'Active' : m.status);
+  });
+  const rows = (bookings.data || []).map(b => ({b, s: S[b.session_id]})).filter(r => r.s);
+  const name = s => s.title || s.class_styles?.name || 'Class';
+  const upcoming = rows.filter(r => r.s.starts_at >= now && r.b.status === 'booked').sort((a, b) => a.s.starts_at.localeCompare(b.s.starts_at))
+    .map(({b, s}) => {
+      /* More than 12 hours away: the student can cancel here, and the class goes back to their plan. */
+      const canCancel = new Date(s.starts_at) - Date.now() > 12 * 3600e3;
+      const side = !canCancel ? `<span class="ytag">${esc(label(b, s))}</span>`
+        : `<div class="side"><span class="ytag">${esc(label(b, s))}</span><button class="cancel" type="button" data-cancel="${esc(s.id)}" data-pkg="${b.student_pass_id || b.membership_id ? 1 : ''}">Cancel</button></div>`;
+      return `<div class="card"><div><b>${esc(name(s))}</b><span>${esc(day(s.starts_at) + ', ' + time(s.starts_at) + ' to ' + time(s.ends_at))}</span></div>${side}</div>`;
+    });
+  const PS = Object.fromEntries((passes.data || []).map(x => [x.id, x]));
+  const MS = Object.fromEntries((mem.data || []).map(m => [m.id, m]));
+  const short = d => { const x = new Date(d), y = x.getFullYear() !== new Date().getFullYear();
+    return x.toLocaleDateString('en-AU', {weekday: 'short', day: 'numeric', month: 'short', ...(y ? {year: 'numeric'} : {}), timeZone: TZ}).replace(',', ''); };
+  const shortDay = d => short(d).replace(/^\w+ /, '');
+  const usedFor = b => {
+    const x = b.student_pass_id && PS[b.student_pass_id], m = b.membership_id && MS[b.membership_id];
+    if (x) return (P[x.product_id] || {}).name + ' (bought ' + shortDay(x.created_at || x.starts_at) + ')';
+    if (m) return (P[m.product_id] || {}).name + ' (since ' + shortDay(m.started_at) + ')';
+    return {payment: 'Paid on the day', free: 'Free', comp: 'Complimentary'}[b.paid_with] || '';
+  };
+  const past = rows.filter(r => r.s.starts_at < now && ['attended', 'booked', 'no_show'].includes(r.b.status)).sort((a, b) => b.s.starts_at.localeCompare(a.s.starts_at))
+    .map(({b, s}) => card(name(s), short(s.starts_at) + ', ' + time(s.starts_at) + (usedFor(b) ? ' · ' + usedFor(b) : ''), label(b, s)));
+  const usedOn = (k, id) => rows.filter(r => r.b[k] === id && r.b.status !== 'canceled').sort((a, b) => b.s.starts_at.localeCompare(a.s.starts_at));
+  const pkgCard = (pk, used) => {
+    const items = used.length
+      ? used.map(({b, s}) => `<li><span>${esc(name(s))}, ${esc(day(s.starts_at))}, ${esc(time(s.starts_at))}</span><span>${esc(label(b, s))}</span></li>`).join('')
+      : '<li>No classes booked with this yet.</li>';
+    return `<details class="card"><summary><div><b>${esc(pk.name)}</b><span>${esc(pk.sub)}</span></div><span class="ytag">${esc(pk.tag)}</span></summary><ul>${items}</ul></details>`;
+  };
+  const activePkgs = [], pastPkgs = [];
+  (passes.data || []).forEach(x => {
+    const used = usedOn('student_pass_id', x.id);
+    const usable = x.status === 'active' && (!x.expires_at || x.expires_at > now);
+    const pname = (P[x.product_id] || {}).name || 'Class pass';
+    const count = used.length + ' ' + (used.length === 1 ? 'class' : 'classes');
+    if (usable) {
+      const left = x.credits_total == null ? 'Unlimited classes' : (x.credits_total - x.credits_used) + ' of ' + x.credits_total + ' left';
+      activePkgs.push({at: x.starts_at, html: pkgCard({name: pname, sub: [left, x.expires_at ? 'until ' + day(x.expires_at) : '', count + ' booked'].filter(Boolean).join(' · '), tag: 'Active'}, used)});
+    } else {
+      pastPkgs.push({at: x.starts_at, html: pkgCard({name: pname, sub: day(x.starts_at) + (x.expires_at ? ' to ' + day(x.expires_at) : '') + ' · ' + count,
+        tag: x.status === 'refunded' ? 'Refunded' : x.status === 'used_up' ? 'Used' : 'Expired'}, used)});
+    }
+  });
+  (mem.data || []).filter(m => m.status === 'canceled').forEach(m => {
+    const used = usedOn('membership_id', m.id);
+    pastPkgs.push({at: m.started_at, html: pkgCard({name: (P[m.product_id] || {}).name || 'Weekly plan',
+      sub: day(m.started_at) + (m.current_period_end ? ' to ' + day(m.current_period_end) : '') + ' · ' + used.length + ' ' + (used.length === 1 ? 'class' : 'classes'), tag: 'Ended'}, used)});
+  });
+  const sortHtml = list => list.sort((a, b) => b.at.localeCompare(a.at)).map(x => x.html);
+  $('out').innerHTML =
+    section('Your details', [`<div class="card details"><dl>
+      <dt>Full name</dt><dd>${esc([student.first_name, student.last_name].filter(Boolean).join(' ') || '–')}</dd>
+      <dt>Email</dt><dd>${esc(student.email || session.user.email || '–')}</dd>
+      <dt>Phone</dt><dd>${esc(student.phone || 'Not added yet')}</dd>
+    </dl></div>`], '', true) +
+    section('Upcoming classes', upcoming, 'No classes booked yet. <a href="/yoga/#classes">Book a class</a>.') +
+    section('Weekly plans', memberships, 'No weekly plan yet.') +
+    section('Drop Ins', sortHtml(activePkgs), 'No unused Drop Ins.') +
+    section('Past classes', past, 'Your past classes will show here.') +
+    section('Past plans', sortHtml(pastPkgs), 'Your finished plans will show here.');
+}
+/* Cancel an upcoming class (only offered 12+ hours ahead): ask once, then cancel and reload the lists. */
+$('out').addEventListener('click', async e => {
+  const t = e.target.closest('button'); if (!t) return;
+  const side = t.closest('.side');
+  if (t.dataset.cancel) {
+    side.dataset.html = side.innerHTML;
+    side.innerHTML = `<p class="cnote">${t.dataset.pkg ? 'Cancel this class? It goes back to your plan.' : 'Cancel this booking? It was paid separately, so please email yoga@selinebeci.com about your payment.'}</p><div style="display:flex;gap:8px"><button class="cancel" type="button" data-keep="1">Keep it</button><button class="cancel yes" type="button" data-yes="${esc(t.dataset.cancel)}">Yes, cancel</button></div>`;
+  } else if (t.dataset.keep) {
+    side.innerHTML = side.dataset.html;
+  } else if (t.dataset.yes) {
+    t.disabled = true; t.textContent = 'Cancelling…';
+    const { error } = await sb.rpc('cancel_booking', {p_session_id: t.dataset.yes, p_confirm_late: false});
+    if (error) {
+      side.innerHTML = `<p class="cnote">${error.message === 'LATE_CANCEL_CONFIRM' ? 'This class is now less than 12 hours away, so it can no longer be cancelled here. Please email yoga@selinebeci.com.' : 'Sorry, the class could not be cancelled. Please try again.'}</p>`;
+      return;
+    }
+    const open = [...document.querySelectorAll('details.sec[open] h2')].map(h => h.textContent);
+    await load();
+    document.querySelectorAll('details.sec').forEach(d => { if (open.includes(d.querySelector('h2').textContent)) d.open = true; });
+  }
+});
+load().catch(() => { $('lead').textContent = 'Sorry, your account could not be loaded. Please try again soon.'; });
+</script>

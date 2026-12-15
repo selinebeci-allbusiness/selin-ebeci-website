@@ -1,0 +1,152 @@
+// Yoga with Selin (Coorabell Hall): starts a Stripe Checkout for a class booking and reports how it went.
+// Same flow as Bloom Yoga Ballina's stripe-checkout, on the `yoga` schema, paid into the Bloom Stripe account.
+// POST {action:"create", session_id, product, name, email, phone, return_url}       -> {client_secret, checkout_id, publishable_key}
+// POST {action:"create", session_id, product, student_id} with an admin's login      -> app.selinebeci.com taking a card at the door:
+//      the 7-day booking window doesn't apply and the class can be booked until it ends (capacity still does).
+// POST {action:"status", checkout_id}                                                -> {status, ...}
+import { cors, db, fulfill, json, pub, publishableKey, SITE, stripe } from "./stripe.ts";
+
+const RETURN_HOSTS = ["www.selinebeci.com", "selinebeci.com", "app.selinebeci.com"];
+const HOME = "https://www.selinebeci.com/yoga/";
+const sydney = (iso: string) =>
+  new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Sydney", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })
+    .format(new Date(iso));
+
+async function userFor(req: Request) {
+  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (token.split(".").length !== 3) return null;
+  const { data } = await db.auth.getUser(token);
+  return data?.user ?? null;
+}
+async function isAdmin(userId: string | undefined) {
+  if (!userId) return false;
+  const { data } = await pub.from("admin_users").select("user_id").eq("user_id", userId).maybeSingle();
+  return !!data;
+}
+
+async function studentFor(user: any, name: string, email: string, phone: string) {
+  if (user) {
+    const { data: s } = await db.from("students").select("*").eq("user_id", user.id).maybeSingle();
+    if (s) return s;
+  }
+  const em = email.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) throw new Error("BAD_EMAIL");
+  const { data: found } = await db.from("students").select("*").ilike("email", em).order("created_at").limit(1);
+  if (found?.length) return found[0];
+  const nm = name.trim();
+  if (!nm) throw new Error("BAD_NAME");
+  const [first, ...rest] = nm.split(/\s+/);
+  const { data: created, error } = await db.from("students")
+    .insert({ first_name: first, last_name: rest.join(" ") || null, email: em, phone: phone.trim() || null, source: "web" })
+    .select("*").single();
+  if (error) throw new Error(error.message);
+  return created;
+}
+
+async function create(req: Request, b: any) {
+  const user = await userFor(req);
+  const admin = await isAdmin(user?.id);
+  const { data: cls } = await db.from("class_sessions")
+    .select("id,kind,title,status,starts_at,ends_at,capacity,class_styles(name)").eq("id", b.session_id).maybeSingle();
+  const closesAt = cls ? (admin ? new Date(cls.ends_at).getTime() : new Date(cls.starts_at).getTime() + 5 * 60000) : 0;
+  if (!cls || cls.status !== "scheduled" || closesAt <= Date.now()) return json({ error: "CLASS_UNAVAILABLE" }, 400);
+  // Classes open for booking today and the next 6 days (Byron calendar days).
+  const sydDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney" }).format(d);
+  if (!admin && sydDay(new Date(cls.starts_at)) > sydDay(new Date(Date.now() + 6 * 864e5))) return json({ error: "TOO_FAR_AHEAD" }, 400);
+
+  const { count } = await db.from("class_bookings").select("id", { count: "exact", head: true })
+    .eq("session_id", cls.id).in("status", ["booked", "attended"]);
+  if ((count ?? 0) >= cls.capacity) return json({ error: "CLASS_FULL" }, 400);
+
+  let student: any = null;
+  if (admin && b.student_id) {
+    const { data: s } = await db.from("students").select("*").eq("id", b.student_id).maybeSingle();
+    student = s;
+    if (!student) return json({ error: "NO_STUDENT" }, 400);
+  }
+  student ??= await studentFor(admin ? null : user, b.name || "", b.email || "", b.phone || "");
+  const { data: dup } = await db.from("class_bookings").select("id").eq("session_id", cls.id).eq("student_id", student.id)
+    .in("status", ["booked", "attended"]).limit(1);
+  if (dup?.length) return json({ error: "ALREADY_BOOKED" }, 400);
+
+  const { data: prod } = await db.from("products").select("*").eq("slug", String(b.product || "")).eq("is_active", true).maybeSingle();
+  if (!prod || !(prod.applies_to || []).includes(cls.kind) || prod.price_cents <= 0) return json({ error: "BAD_PRODUCT" }, 400);
+  if (prod.billing_interval) {
+    const { data: on } = await db.from("memberships").select("id").eq("student_id", student.id).eq("product_id", prod.id)
+      .in("status", ["active", "past_due", "paused"]).limit(1);
+    if (on?.length) return json({ error: "ALREADY_SUBSCRIBED" }, 400);
+  }
+  if (prod.one_per_student) {
+    const { data: had } = await db.from("student_passes").select("id").eq("student_id", student.id).eq("product_id", prod.id).limit(1);
+    if (had?.length) return json({ error: "ONE_PER_STUDENT" }, 400);
+  }
+
+  let ret: URL;
+  try { ret = new URL(b.return_url); } catch { ret = new URL(HOME); }
+  if (!RETURN_HOSTS.includes(ret.hostname) && ret.hostname !== "localhost") ret = new URL(HOME);
+  ret.hash = ""; ret.search = "";
+
+  let customer = student.stripe_customer_id;
+  if (!customer) {
+    const c = await stripe("POST", "customers", {
+      email: student.email, name: [student.first_name, student.last_name].filter(Boolean).join(" "),
+      phone: student.phone || undefined, metadata: { yoga_student_id: student.id, site: SITE },
+    });
+    customer = c.id;
+    await db.from("students").update({ stripe_customer_id: customer }).eq("id", student.id).is("stripe_customer_id", null);
+  }
+
+  const className = cls.title || (cls as any).class_styles?.name || "Yoga with Selin";
+  const when = sydney(cls.starts_at);
+  const recurring = prod.billing_interval ? { interval: prod.billing_interval } : undefined;
+  const metadata: Record<string, string> = { site: SITE, student_id: student.id, product_id: prod.id, class_session_id: cls.id };
+  if (admin) metadata.source = "admin";
+  const params: Record<string, unknown> = {
+    mode: recurring ? "subscription" : "payment",
+    customer,
+    client_reference_id: student.id,
+    line_items: { 0: { quantity: 1, price_data: {
+      currency: (prod.currency || "AUD").toLowerCase(), unit_amount: prod.price_cents, recurring,
+      product_data: { name: `${prod.name} · Yoga with Selin, Coorabell Hall`,
+        description: (recurring ? "Billed weekly, cancel any time. " : "") + `Booking: ${className}, ${when}` },
+    } } },
+    metadata,
+    ui_mode: "embedded_page",
+    redirect_on_completion: "if_required",
+    return_url: ret.toString() + "?paid={CHECKOUT_SESSION_ID}",
+    expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
+    locale: "en",
+  };
+  if (recurring) params.subscription_data = { metadata, description: `${prod.name} – Yoga with Selin, Coorabell Hall` };
+  else params.payment_intent_data = { metadata, description: `${prod.name} – ${className}, ${when}` };
+  const cs = await stripe("POST", "checkout/sessions", params);
+  return json({ client_secret: cs.client_secret, checkout_id: cs.id, publishable_key: await publishableKey() });
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  try {
+    const b = await req.json();
+    if (b.action === "status") {
+      if (!/^cs_\w+$/.test(b.checkout_id || "")) return json({ error: "BAD_ID" }, 400);
+      const r: any = await fulfill(b.checkout_id);
+      if (r?.status === "booked" || r?.status === "not_booked") {
+        const cs = await stripe("GET", "checkout/sessions/" + b.checkout_id);
+        const { data: cls } = await db.from("class_sessions").select("id,title,starts_at,class_styles(name)")
+          .eq("id", cs.metadata?.class_session_id).maybeSingle();
+        const { data: prod } = await db.from("products").select("name,kind").eq("id", cs.metadata?.product_id).maybeSingle();
+        return json({ status: r.status, reason: r.reason, refunded: !!r.refunded, product: prod?.name, kind: prod?.kind,
+          class: cls && { id: cls.id, name: cls.title || (cls as any).class_styles?.name, starts_at: cls.starts_at } });
+      }
+      return json({ status: r?.status || "unknown" });
+    }
+    if (b.action === "create") return await create(req, b);
+    return json({ error: "BAD_ACTION" }, 400);
+  } catch (e) {
+    const msg = (e as Error).message;
+    console.error(msg);
+    if (["BAD_EMAIL", "BAD_NAME"].includes(msg)) return json({ error: msg }, 400);
+    if (msg === "STRIPE_NOT_CONFIGURED") return json({ error: msg }, 503);
+    return json({ error: "SERVER_ERROR" }, 500);
+  }
+});

@@ -1,292 +1,361 @@
-(() => {
-  "use strict";
-  const get = (id) => document.getElementById(id);
-  const root = get("classes");
-  if (!root) return;
-  const url = "https://tcglzmwtmkylvhrxxosg.supabase.co";
-  const key = "sb_publishable_RHOEkqHvd8CshT8TGewO9Q_Av9JtgDG";
-  const endpoint = url + "/functions/v1/coorabell";
-  const date = new Intl.DateTimeFormat("en-AU", {
-    timeZone: "Australia/Sydney", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit",
-  });
-  const money = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD", maximumFractionDigits: 0 });
-  const authForm = get("yoga-auth-form");
-  const modal = get("yoga-class-dialog");
-  const classNote = get("yoga-class-note");
-  const messages = {
-    unavailable: "That class is no longer available. Please try another class.",
-    no_package: "Choose a plan below to book this class.",
-    already_booked: "You already have a booking for this class.",
-    membership_exists: "You already have a yoga membership. Use it to book or contact Selin to change your plan.",
-    checkout_in_progress: "You already have a checkout in progress. Finish it, or try again after your place is released.",
-    payments_unavailable: "Online payment is temporarily unavailable. Email yoga@selinebeci.com for help.",
-    awaiting_payment: "Payment is still being confirmed. Refresh your account shortly.",
-    not_paid: "Payment has not been completed.",
-    payment_recorded: "Your payment was recorded. Check My classes or choose another available class using your plan.",
-    sign_in: "Sign in with a verified student email to continue.",
-  };
-  let auth;
-  let session = null;
-  let account = null;
-  let schedule;
-  let preferredPlan = "";
-  let wantedClass = "";
-  let authMode = "sign-in";
-  let stripeCheckout;
-  let classLoading = false;
+/* Yoga with Selin at Coorabell Hall: the class timetable and booking window.
+   The same booking system as Bloom Yoga Ballina (timetable, Book now, pay in the window with Stripe, log in with Google
+   or email), on the Selin Ebeci database (schema "yoga"). The login part lives in yoga-login.js and talks to this file
+   through window.yoga* hooks and the "yoga:status" / "yoga:checkout" events. */
+{
+const SB_URL = 'https://tcglzmwtmkylvhrxxosg.supabase.co';
+const SB_KEY = 'sb_publishable_RHOEkqHvd8CshT8TGewO9Q_Av9JtgDG';
+const TZ = 'Australia/Sydney';
+const LOCATION = 'Coorabell Hall, 565 Coolamon Scenic Drive, Coorabell';
+/* Booking confirmations end with the address on its own lines. */
+const ADDRESS_HTML = '<br><br><b>Address</b><br>Coorabell Hall<br>565 Coolamon Scenic Drive, Coorabell NSW 2479';
+const SHORT_LOCATION = 'Coorabell Hall';
+const TEACHER = 'Selin Ebeci';
+const TEACHER_PHOTO = '/assets/img/selin-headshot-sky.jpg';
 
-  function make(tag, text, cls) {
-    const el = document.createElement(tag);
-    if (text) el.textContent = text;
-    if (cls) el.className = cls;
-    return el;
+const $ = id => document.getElementById(id);
+const PLAN_NAMES = {'drop-in': 'a Drop In', 'one-class-weekly': 'One Class a Week', 'unlimited-weekly': 'Unlimited'};
+/* Arriving from a plan card (?package=...): say so at the top. */
+{
+  const p = new URLSearchParams(location.search).get('package'), n = $('paynote');
+  if (n && PLAN_NAMES[p] && !new URLSearchParams(location.search).get('paid')) {
+    n.hidden = false;
+    n.textContent = 'Pick a class below and tap Book now. ' + PLAN_NAMES[p][0].toUpperCase() + PLAN_NAMES[p].slice(1) + ' is already selected for you.';
   }
+}
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = c => '$' + (c % 100 ? (c/100).toFixed(2) : c/100);
+const fmt = (d, o) => new Intl.DateTimeFormat('en-AU', {timeZone: TZ, ...o}).format(d);
+const ymd = d => fmt(d, {year:'numeric', month:'2-digit', day:'2-digit'}).split('/').reverse().join('-');
+/* List view time, e.g. "7:30 AM" or "10 AM". */
+const clock = d => fmt(d, {hour:'numeric', minute:'2-digit', hour12:true}).replace(':00', '').replace(/\s*(am|pm)/i, (_, m) => ' ' + m.toUpperCase());
+const timeOf = d => fmt(d, {hour:'numeric', minute:'2-digit'}).replace(' ', '').toLowerCase();
 
-  function button(text, action, cls = "btn ghost") {
-    const el = make("button", text, cls);
-    el.type = "button";
-    el.addEventListener("click", async () => {
-      el.disabled = true;
-      try { await action(); }
-      catch (_) { (modal.open ? get("yoga-checkout-status") : get("yoga-status")).textContent = "Something went wrong. Please try again."; }
-      finally { el.disabled = false; }
+let sessions = [], products = [], spots = {}, live = false;
+/* Classes the logged-in student has booked (filled by the login script). */
+const booked = new Set();
+let weekStart, selectedDay = null, current = null;
+
+const addDays = (d, n) => { const x = new Date(d); x.setUTCDate(x.getUTCDate() + n); return x; };
+const key = d => d.toISOString().slice(0, 10);
+const noonOf = s => new Date(s + 'T12:00:00Z');
+
+async function sb(path, opts = {}) {
+  const r = await fetch(SB_URL + path, {...opts, headers: {apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY,
+    'Content-Type': 'application/json', 'Accept-Profile': 'yoga', 'Content-Profile': 'yoga'}});
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+async function load() {
+  /* Booking stays open until 5 minutes after a class starts; bookings open 7 days ahead.
+     Before the first class, the first week of classes shows with the date its bookings open. */
+  const from = new Date(Date.now() - 5*60000).toISOString(), ahead = new Date(Date.now() + 70*864e5).toISOString();
+  const today = ymd(new Date());
+  try {
+    const s = await sb('/rest/v1/class_sessions?select=id,kind,title,description,starts_at,ends_at,capacity,teachers(name,photo_url),class_styles(slug,name,description)&status=eq.scheduled&kind=eq.class&starts_at=gte.' + encodeURIComponent(from) + '&starts_at=lt.' + encodeURIComponent(ahead) + '&order=starts_at');
+    const firstDay = s.length && ymd(new Date(s[0].starts_at)) > today ? ymd(new Date(s[0].starts_at)) : today;
+    const lastDay = key(addDays(noonOf(firstDay), 6));
+    weekStart = noonOf(firstDay);
+    s.forEach(x => { x.teacher_name = x.teachers?.name || null; x.teacher_photo = x.teachers?.photo_url || null; });
+    sessions = s.filter(x => ymd(new Date(x.starts_at)) <= lastDay);
+    const [p, sp] = await Promise.all([
+      sb('/rest/v1/rpc/bookable_products', {method: 'POST', body: '{}'}),
+      sb('/rest/v1/rpc/class_spots', {method: 'POST', body: JSON.stringify({p_from: from, p_to: new Date(noonOf(lastDay).getTime() + 2*864e5).toISOString()})})
+    ]);
+    products = p; window.allProducts = p; live = true;
+    sp.forEach(r => spots[r.session_id] = r.spots_left);
+    if (firstDay > today) {
+      $('notice').hidden = false;
+      $('notice').textContent = 'Classes start on ' + fmt(noonOf(firstDay), {weekday: 'long', day: 'numeric', month: 'long'}) + '. Bookings open 7 days before each class.';
+    }
+  } catch (e) {
+    weekStart = noonOf(today);
+    $('notice').hidden = false;
+    $('notice').textContent = 'The timetable could not be loaded just now. Please refresh the page, or email yoga@selinebeci.com.';
+  }
+  selectedDay = sessions[0] ? ymd(new Date(sessions[0].starts_at)) : key(weekStart);
+  if (sessions.some(x => ymd(new Date(x.starts_at)) === ymd(new Date()))) selectedDay = ymd(new Date());
+  render();
+  /* Coming back from Google sign-in started in the Book now window: reopen that class. */
+  const resume = sessionStorage.getItem('yogaResume');
+  if (resume) {
+    sessionStorage.removeItem('yogaResume');
+    const s = sessions.find(x => String(x.id) === resume);
+    if (s) { selectedDay = ymd(new Date(s.starts_at)); render(); openCheckout(resume); }
+  }
+}
+
+function render() {
+  const days = [...Array(7)].map((_, i) => addDays(weekStart, i));
+  const byDay = {};
+  sessions.forEach(s => (byDay[ymd(new Date(s.starts_at))] ||= []).push(s));
+  $('days').innerHTML = days.map(d => {
+    const k = key(d);
+    return `<button class="day${byDay[k] ? ' has' : ''}${selectedDay === k ? ' on' : ''}" data-d="${k}" aria-pressed="${selectedDay === k}">
+      <small>${d.toLocaleDateString('en-AU', {weekday: 'short', timeZone: 'UTC'})}</small><b>${d.getUTCDate()}</b></button>`;
+  }).join('');
+  $('range').textContent = days[0].toLocaleDateString('en-AU', {day: 'numeric', month: 'long', timeZone: 'UTC'}) + ' to ' +
+    days[6].toLocaleDateString('en-AU', {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'});
+  const k = selectedDay, list = byDay[k];
+  $('list').innerHTML = list ? `<div class="dayhead"><b>${noonOf(k).toLocaleDateString('en-AU', {weekday: 'long', timeZone: 'UTC'})}</b> ${noonOf(k).toLocaleDateString('en-AU', {day: 'numeric', month: 'long', timeZone: 'UTC'})}</div>` +
+    list.map(card).join('') : '<div class="empty">No classes on this day. Classes are on Thursdays and Saturdays.</div>';
+}
+
+/* Book / Booked + Cancel / Closed. Cancelling 12+ hours ahead is free (the class goes back to the plan);
+   later than that it is a late cancel and nothing is returned. */
+let confirmCancel = null;
+function sideFor(s, left) {
+  const id = String(s.id), now = Date.now(), start = +new Date(s.starts_at);
+  if (booked.has(id)) {
+    if (start <= now) return '<button class="book" disabled>Booked</button>';
+    if (confirmCancel === id) {
+      const late = start - now < 12 * 3600e3;
+      return `<p class="cnote">${late ? '<b>Late cancel:</b> this class is less than 12 hours away, so it won\'t go back to your plan.' : 'Cancel this class? It goes back to your plan.'}</p>
+        <div class="row"><button class="cancel" data-keep="${esc(id)}">Keep it</button><button class="book" data-cancelyes="${esc(id)}" data-late="${late ? 1 : ''}">Yes, cancel</button></div>`;
+    }
+    return '<div class="row"><button class="book" disabled>Booked</button><button class="cancel" data-cancel="' + esc(id) + '">Cancel</button></div>';
+  }
+  if (start + 5 * 60000 <= now) return '<button class="book" disabled>Closed</button>';
+  /* Bookings open 7 days before the class starts. */
+  if (ymd(new Date(start)) > ymd(new Date(now + 6 * 864e5))) return `<button class="book" disabled title="Bookings open 7 days before the class">Opens ${esc(fmt(new Date(start - 6 * 864e5), {weekday: 'short', day: 'numeric', month: 'short'}))}</button>`;
+  return `<button class="book" data-id="${esc(id)}" ${left ? '' : 'disabled'}>${left ? 'Book now' : 'Full'}</button>`;
+}
+
+function card(s) {
+  const st = new Date(s.starts_at), en = new Date(s.ends_at), mins = Math.round((en - st) / 60000);
+  const left = spots[s.id] ?? s.capacity;
+  const name = s.title || s.class_styles.name;
+  return `<article class="cls">
+    ${s.teacher_photo || !s.teacher_name || s.teacher_name === TEACHER
+      ? `<img class="avatar" src="${esc(s.teacher_photo || TEACHER_PHOTO)}" alt="${esc(s.teacher_name || TEACHER)}" width="60" height="60">`
+      : `<span class="avatar initials" aria-hidden="true">${esc(s.teacher_name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase())}</span>`}
+    <div class="lines">
+      <h3>${esc(name)}</h3>
+      <p>${clock(st)} · ${mins} min${st > Date.now() && left <= 2 ? ` · <b class="few">${left === 0 ? 'Fully booked' : left === 1 ? 'Only 1 spot left' : 'Only 2 spots left'}</b>` : ''}</p>
+      <p>${esc(s.teacher_name || TEACHER)} · ${esc(SHORT_LOCATION)}</p>
+    </div>
+    <div class="side">${sideFor(s, left)}</div>
+  </article>`;
+}
+
+function pkgFor(s) {
+  const st = window.yogaStatus;
+  if (!st || !s || st.skipOwn === s.id) return null;
+  return st.pkgAt ? st.pkgAt(new Date(s.starts_at).toISOString()) : st.classPkg;
+}
+
+function optionsFor(s) {
+  const all = window.yogaProducts || window.allProducts || [];
+  const mine = pkgFor(s);
+  const own = mine ? [{slug: 'my-package', name: 'Use my ' + mine.name, description: mine.detail, price_cents: 0, own: true}] : [];
+  /* A weekly plan they already have isn't offered again. */
+  const subscribed = window.yogaStatus?.subscribed || [];
+  return own.concat(all.filter(p => (p.applies_to || ['class']).includes('class') && !subscribed.includes(p.slug)));
+}
+
+function paintOpts() {
+  const opts = optionsFor(current);
+  $('rest').hidden = !opts.length;
+  $('opts').innerHTML = !opts.length ? '<p class="opt-empty">Plans could not be loaded. Please refresh the page, or email yoga@selinebeci.com to book.</p>'
+    : opts.map((p, i) => `<label class="opt">
+      <input type="radio" name="opt" value="${esc(p.slug)}" ${i === 0 ? 'checked' : ''}>
+      <div><b>${esc(p.name)}</b><span>${esc(p.description || '')}</span></div>
+      <div class="amt">${p.own ? 'Included' : p.price_cents ? money(p.price_cents) : 'Free'}${p.billing_interval ? '<span> /' + esc(p.billing_interval) + '</span>' : ''}</div>
+    </label>`).join('');
+  /* Links from the plan cards can pick the plan: ?package=unlimited-weekly */
+  const wantPkg = new URLSearchParams(location.search).get('package');
+  const pick = wantPkg && [...$('opts').querySelectorAll('input[name="opt"]')].find(r => r.value === wantPkg);
+  if (pick) pick.checked = true;
+  total();
+}
+document.addEventListener('yoga:status', () => { booked.clear(); (window.yogaBooked || []).forEach(id => booked.add(String(id))); if (sessions.length) render(); });
+document.addEventListener('yoga:status', () => { if (current && $('sheet').classList.contains('open')) paintOpts(); });
+
+function openCheckout(id) {
+  current = sessions.find(s => String(s.id) === id); if (!current) return;
+  $('sheet').dataset.id = id;
+  const st = new Date(current.starts_at);
+  $('ctitle').textContent = current.title || current.class_styles.name;
+  $('csum').textContent = fmt(st, {weekday: 'long', day: 'numeric', month: 'long'}) + ', ' + timeOf(st) + ' to ' + timeOf(new Date(current.ends_at)) + ' · ' + LOCATION;
+  closePay(); $('paydone').style.display = 'none';
+  $('fmsg').style.display = 'none'; $('ferr').textContent = ''; $('fpay').disabled = false;
+  $('form').hidden = false;
+  paintOpts(); $('sheet').classList.add('open'); document.documentElement.classList.add('yt-lock'); $('close').focus();
+  document.dispatchEvent(new Event('yoga:checkout'));
+  /* Logged in with a plan that covers this class: book straight away, no plan choice. */
+  const mine = pkgFor(current);
+  if (mine) quickBook(mine);
+}
+
+const BOOK_ERRORS = {ALREADY_BOOKED: 'You are already booked into this class.', CLASS_FULL: 'Sorry, this class has just filled up.',
+  TOO_FAR_AHEAD: 'Bookings open 7 days before the class.', NOT_LOGGED_IN: 'Please log in first.',
+  WEEKLY_PLAN_USED: 'Your One Class a Week is already used for that week, so please choose a Drop In to come to this class too.',
+  NO_PACKAGE: 'Your plan does not cover this class. Please choose another option.'};
+
+async function quickBook(mine) {
+  const s = current, st = new Date(s.starts_at);
+  $('form').hidden = true; $('paydone').style.display = 'block';
+  $('paydone').textContent = 'Booking with your ' + mine.name + '…';
+  try {
+    await window.yogaBookWithMine(s.id);
+    spots[s.id] = Math.max((spots[s.id] ?? s.capacity) - 1, 0);
+    booked.add(String(s.id)); render();
+    $('paydone').innerHTML = `<b>You're booked!</b><br>I look forward to seeing you on the mat on ${esc(fmt(st, {weekday: 'long', day: 'numeric', month: 'long'}))} at ${esc(timeOf(st))}. We used your ${esc(mine.name)}.` + ADDRESS_HTML;
+  } catch (err) {
+    if (current !== s) return;
+    /* The plan doesn't cover this one (e.g. that week's class is used): fall back to the normal choices. */
+    $('paydone').style.display = 'none'; $('form').hidden = false;
+    if (window.yogaStatus) window.yogaStatus.skipOwn = s.id;
+    paintOpts();
+    $('ferr').textContent = BOOK_ERRORS[err.message] || 'Something went wrong and you are not booked yet. Please try again.';
+  }
+}
+
+function total() {
+  const sel = document.querySelector('input[name=opt]:checked'); if (!sel) return;
+  const p = optionsFor(current).find(x => x.slug === sel.value);
+  $('ftotal').textContent = p.own ? 'Included in your ' + (pkgFor(current)?.name || 'plan')
+    : p.price_cents ? money(p.price_cents) + (p.billing_interval ? ' a ' + p.billing_interval : '') : 'Free';
+  $('fpay').textContent = p.own ? 'Book this class' : p.price_cents ? 'Continue to payment' : 'Book this class';
+}
+
+const closeSheet = () => { closePay(); $('sheet').classList.remove('open'); document.documentElement.classList.remove('yt-lock'); };
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('.yt button'); if (!t) return;
+  if (t.dataset.d) { selectedDay = t.dataset.d; render(); }
+  else if (t.dataset.id) openCheckout(t.dataset.id);
+  else if (t.dataset.cancel) { confirmCancel = t.dataset.cancel; render(); }
+  else if (t.dataset.keep) { confirmCancel = null; render(); }
+  else if (t.dataset.cancelyes) {
+    const id = t.dataset.cancelyes; t.disabled = true; t.textContent = 'Cancelling…';
+    window.yogaCancel(id, !!t.dataset.late).then(() => {
+      booked.delete(id); confirmCancel = null;
+      spots[id] = (spots[id] ?? 0) + 1; render();
+    }).catch(err => {
+      if (err.message === 'LATE_CANCEL_CONFIRM') { render(); return; }
+      t.disabled = false; t.textContent = 'Yes, cancel';
+      t.closest('.side').querySelector('.cnote').textContent = err.message === 'CLASS_STARTED' ? 'This class has already started.' : 'Sorry, that did not work. Please try again.';
     });
-    return el;
   }
+  else if (t.id === 'close') closeSheet();
+});
+$('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('authSheet').classList.contains('open')) closeSheet(); });
+$('opts').addEventListener('change', total);
+$('form').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('fname').value.trim(), email = $('femail').value.trim();
+  if (!name || !/^\S+@\S+\.\S+$/.test(email)) { $('ferr').textContent = 'Please add your name and a valid email.'; return; }
+  $('ferr').textContent = '';
+  const choice = document.querySelector('input[name=opt]:checked')?.value;
+  if (choice === 'my-package') { bookWithMine(); return; }
+  payWithStripe(choice, name, email, $('fphone').value.trim());
+});
 
-  async function api(action, fields = {}) {
-    const token = action ? (await auth.auth.getSession()).data.session?.access_token : null;
-    const reply = await fetch(endpoint, action ? {
-      method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (token || ""), apikey: key },
-      body: JSON.stringify({ action, ...fields }),
-    } : {});
-    return await reply.json();
-  }
+/* Paid options: Stripe's payment form opens inside the booking window (Embedded Checkout). */
+const PAY_ERRORS = {
+  CLASS_FULL: 'Sorry, this class has just filled up. Please pick another time.',
+  TOO_FAR_AHEAD: 'Bookings open 7 days before the class. Please pick a class in the next week.',
+  CLASS_UNAVAILABLE: 'Sorry, this class can no longer be booked. Please pick another time.',
+  ALREADY_BOOKED: 'You are already booked into this class.',
+  ALREADY_SUBSCRIBED: 'You already have this weekly plan. Log in and choose "Use my plan" to book.',
+  BAD_EMAIL: 'Please add a valid email.', BAD_NAME: 'Please add your name.',
+  STRIPE_NOT_CONFIGURED: 'Online payments are not switched on yet. Please try again soon.'
+};
+let stripeJs = null, embedded = null;
+const loadStripe = () => stripeJs || (stripeJs = new Promise((ok, no) => {
+  if (window.Stripe) return ok();
+  const sc = document.createElement('script'); sc.src = 'https://js.stripe.com/dahlia/stripe.js';
+  sc.onload = ok; sc.onerror = () => { stripeJs = null; no(new Error('STRIPE_JS')); }; document.head.appendChild(sc);
+}));
+function closePay() {
+  if (embedded) { embedded.destroy(); embedded = null; }
+  $('paybox').hidden = true; $('form').hidden = false;
+}
+async function payWithStripe(product, name, email, phone) {
+  if (!live) { $('ferr').textContent = 'Bookings are not available right now. Please try again soon.'; return; }
+  $('fpay').disabled = true; $('fpay').textContent = 'Opening secure payment…';
+  try {
+    const token = (await window.yogaAccessToken?.()) || SB_KEY;
+    const [r] = await Promise.all([fetch(SB_URL + '/functions/v1/yoga-checkout', {method: 'POST',
+      headers: {apikey: SB_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
+      body: JSON.stringify({action: 'create', session_id: current.id, product, name, email, phone, return_url: location.href.split(/[?#]/)[0]})}), loadStripe()]);
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok || !body.client_secret) throw new Error(body.error || 'ERROR');
+    const stripe = Stripe(body.publishable_key);
+    const make = (stripe.createEmbeddedCheckoutPage || stripe.initEmbeddedCheckout).bind(stripe);
+    if (embedded) embedded.destroy();
+    embedded = await make({fetchClientSecret: async () => body.client_secret, onComplete: () => paid(body.checkout_id)});
+    $('form').hidden = true; $('paybox').hidden = false;
+    embedded.mount('#stripeCheckout');
+  } catch (err) {
+    $('ferr').textContent = PAY_ERRORS[err.message] || 'Something went wrong and you have not been charged. Please try again.';
+  } finally { $('fpay').disabled = false; total(); }
+}
+async function paid(id) {
+  if (embedded) { embedded.destroy(); embedded = null; }
+  $('paybox').hidden = true; $('form').hidden = true;
+  $('paydone').style.display = 'block'; $('paydone').textContent = 'Payment received. Confirming your booking…';
+  $('paydone').innerHTML = await confirmPayment(id);
+}
+$('payback').addEventListener('click', closePay);
 
-  function status(message) { get("yoga-status").textContent = message; }
-  function checkout(message) { get("yoga-checkout-status").textContent = message; }
-
-  async function refreshClasses() {
-    if (classLoading) return;
-    classLoading = true;
+/* Ask the server to confirm a finished payment; returns the message to show. */
+async function confirmPayment(id) {
+  let res = {};
+  for (let i = 0; i < 6; i++) {
     try {
-      const next = await api(null);
-      if (!Array.isArray(next.classes) || !Array.isArray(next.plans)) throw Error("Timetable unavailable");
-      schedule = next;
-      renderClasses();
-    } catch (_) {
-      classNote.textContent = "The timetable is temporarily unavailable. Email yoga@selinebeci.com for class information.";
-    } finally { classLoading = false; }
+      const r = await fetch(SB_URL + '/functions/v1/yoga-checkout', {method: 'POST',
+        headers: {apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json'},
+        body: JSON.stringify({action: 'status', checkout_id: id})});
+      res = await r.json();
+    } catch (e) { res = {}; }
+    if (res.status === 'booked' || res.status === 'not_booked') break;
+    await new Promise(ok => setTimeout(ok, 2000));
   }
-
-  function renderClasses() {
-    const selected = schedule.plans.find(plan => plan.slug === preferredPlan);
-    const label = get("yoga-plan-label");
-    label.hidden = !selected;
-    label.textContent = selected ? "Selected plan: " + selected.name : "";
-    const list = get("yoga-class-list");
-    list.replaceChildren();
-    classNote.textContent = schedule.classes.length
-      ? "Class times are shown in Coorabell local time."
-      : "The first class is Thursday 21 January 2027. Booking opens when class times are published.";
-    for (const item of schedule.classes) {
-      const row = make("article", null, "yoga-class");
-      const details = make("div");
-      details.append(make("strong", item.title), make("p", date.format(new Date(item.starts_at)) + " · " + (item.location || "Coorabell Hall")));
-      const booked = account?.bookings?.some(record => record.class_id === item.id && record.status === "booked");
-      const action = booked ? make("span", "Booked") : button(item.available ? "Choose class" : "Join waitlist", () => chooseClass(item));
-      row.append(details, action);
-      list.append(row);
-    }
+  const c = res.class, when = c ? fmt(new Date(c.starts_at), {weekday: 'long', day: 'numeric', month: 'long'}) + ' at ' + timeOf(new Date(c.starts_at)) : '';
+  window.yogaRefreshStatus?.();
+  if (res.status === 'booked') {
+    if (c) { booked.add(String(c.id)); spots[c.id] = Math.max((spots[c.id] ?? 15) - 1, 0); render(); }
+    return `<b>Payment received, you're booked!</b><br>I look forward to seeing you on the mat on ${esc(when)}. ` +
+      (res.kind === 'membership' ? 'Your ' + esc(res.product) + ' is active: log in and choose "Use my ' + esc(res.product) + '" to book more classes. ' : '') +
+      'A receipt is on its way to your email.' + ADDRESS_HTML;
   }
-
-  async function chooseClass(item) {
-    if (!session) {
-      wantedClass = item.id;
-      status("Sign in or create an account to continue booking.");
-      get("student-login").scrollIntoView();
-      authForm.elements.email.focus({ preventScroll: true });
-      return;
-    }
-    if (!item.available) {
-      const r = await api("waitlist", { session: item.id });
-      status(r.status === "waitlisted" ? "You are on the waitlist for this class." : r.status === "available" ? "A place is available. Choose the class to book." : messages[r.status || r.error] || "The waitlist is unavailable.");
-      await refreshClasses();
-      return;
-    }
-    get("yoga-class-title").textContent = item.title + " · " + date.format(new Date(item.starts_at));
-    const choices = get("yoga-class-choice");
-    choices.replaceChildren();
-    checkout("");
-    if (!modal.open) modal.showModal();
-    const hasPlan = account?.passes?.length || account?.memberships?.some(row => row.status === "active");
-    if (hasPlan) choices.append(button("Book with my plan", async () => {
-      const r = await api("book", { session: item.id });
-      if (r.status === "booked") {
-        modal.close();
-        status("Your class is booked.");
-        await refreshAccount();
-        await refreshClasses();
-      } else checkout(messages[r.status || r.error] || "Booking is temporarily unavailable.");
-    }, "btn"));
-    for (const plan of schedule.plans) {
-      const label = make("label");
-      const radio = make("input");
-      radio.type = "radio";
-      radio.name = "yoga-purchase-plan";
-      radio.value = plan.slug;
-      radio.checked = plan.slug === (preferredPlan || schedule.plans[0]?.slug);
-      label.append(radio, document.createTextNode(" " + plan.name + " · " + money.format(plan.price_cents / 100) + (plan.billing_interval ? " per week" : " per class")));
-      choices.append(label);
-    }
-    if (schedule.plans.length) choices.append(button("Continue to payment", async () => {
-      const chosen = choices.querySelector("input:checked")?.value;
-      if (!chosen) { checkout("Choose a plan to continue."); return; }
-      const r = await api("checkout", { session: item.id, plan: chosen });
-      if (r.error) { checkout(messages[r.error] || "Payment could not open. Please try again."); return; }
-      if (r.clientSecret && r.publishableKey && window.Stripe) {
-        const stripe = window.Stripe(r.publishableKey);
-        stripeCheckout = await stripe.initEmbeddedCheckout({
-          clientSecret: r.clientSecret,
-          onComplete: () => { finishCheckout(r.session).catch(() => checkout("Could not confirm your payment. Refresh My classes shortly.")); },
-        });
-        choices.hidden = true;
-        stripeCheckout.mount("#yoga-stripe");
-      } else if (r.url && new URL(r.url).hostname === "checkout.stripe.com") {
-        location.assign(r.url);
-      } else checkout("Payment could not open. Please try again.");
-    }, "btn"));
+  if (res.status === 'not_booked') {
+    return `<b>Payment received, but the class on ${esc(when)} filled up while you were paying.</b> Your ${esc(res.product || 'plan')} is saved to your account, so log in and use it to book another class.`;
   }
+  return '<b>We could not confirm your booking yet.</b> If you were charged, your booking will appear in My Account within a few minutes. If not, please email yoga@selinebeci.com.';
+}
 
-  async function finishCheckout(checkoutId) {
-    const r = await api("confirm", { session: checkoutId });
-    const message = r.status === "booked" ? "Payment received. Your class is booked." : messages[r.status || r.error] || "Your payment could not be confirmed yet.";
-    if (modal.open) modal.close();
-    status(message);
-    const next = new URL(location.href);
-    next.searchParams.delete("yoga_checkout");
-    history.replaceState(null, "", next);
-    await refreshAccount();
-    await refreshClasses();
+/* Back from a payment method that left the page: show the result at the top. */
+async function afterPayment() {
+  const q = new URLSearchParams(location.search), id = q.get('paid'), note = $('paynote');
+  if (!id) return;
+  history.replaceState(null, '', location.pathname + '#classes');
+  note.hidden = false; note.textContent = 'Confirming your booking…';
+  note.innerHTML = await confirmPayment(id);
+  note.scrollIntoView({block: 'center'});
+}
+
+async function bookWithMine() {
+  $('fpay').disabled = true; $('fpay').textContent = 'Booking…';
+  try {
+    await window.yogaBookWithMine(current.id);
+    const st = new Date(current.starts_at);
+    spots[current.id] = Math.max((spots[current.id] ?? current.capacity) - 1, 0);
+    booked.add(String(current.id));
+    $('fpay').textContent = 'Booked';
+    $('fmsg').style.display = 'block';
+    $('fmsg').innerHTML = `<b>You're booked!</b><br>I look forward to seeing you on the mat on ${esc(fmt(st, {weekday: 'long', day: 'numeric', month: 'long'}))} at ${esc(timeOf(st))}.` + ADDRESS_HTML;
+    render();
+  } catch (err) {
+    $('ferr').textContent = BOOK_ERRORS[err.message] || 'Something went wrong and you are not booked yet. Please try again.';
+    $('fpay').disabled = false; total();
   }
+}
 
-  async function refreshAccount() {
-    const panel = get("yoga-account");
-    panel.replaceChildren();
-    authForm.hidden = Boolean(session);
-    get("yoga-sign-out").hidden = !session;
-    panel.hidden = !session;
-    get("yoga-login-title").textContent = session ? "My classes" : "Student login";
-    get("yoga-account-link").textContent = session ? "My classes" : "Student login";
-    if (!session) { account = null; if (schedule) renderClasses(); return; }
-    account = await api("account");
-    if (account.error) {
-      status(messages[account.error] || "Your account is temporarily unavailable.");
-      return;
-    }
-    if (schedule) renderClasses();
-    for (const pass of account.passes) panel.append(make("p", pass.name + " · " + pass.remaining + " remaining"));
-    for (const membership of account.memberships) panel.append(make("p", membership.name + " · " + membership.status.replace("_", " ")));
-    if (account.memberships.length) panel.append(button("Manage membership", async () => {
-      const portal = await api("manage_membership");
-      if (portal.url && new URL(portal.url).hostname === "billing.stripe.com") location.assign(portal.url);
-      else status("Email yoga@selinebeci.com for help with your membership.");
-    }));
-    const upcoming = account.bookings.filter(row => row.status === "booked" && new Date(row.starts_at) > new Date());
-    if (!upcoming.length) panel.append(make("p", "You have no upcoming classes."));
-    for (const row of upcoming) {
-      const item = make("article", null, "yoga-class");
-      const caption = make("div");
-      caption.append(make("strong", row.title), make("p", date.format(new Date(row.starts_at))));
-      item.append(caption, button("Cancel class", async () => {
-        if (!window.confirm("Cancel this class? Cancellations within 12 hours still count toward your plan.")) return;
-        const r = await api("cancel", { booking: row.id, acceptLate: true });
-        status(r.status === "canceled" ? "Your class has been canceled." : messages[r.error || r.status] || "This class could not be canceled.");
-        await refreshAccount();
-        await refreshClasses();
-      }));
-      panel.append(item);
-    }
-  }
-
-  function setAuthMode(mode) {
-    authMode = mode;
-    const password = authForm.elements.password;
-    const needPassword = mode !== "reset";
-    get("yoga-password-field").hidden = !needPassword;
-    authForm.elements.email.parentElement.hidden = mode === "recovery";
-    authForm.elements.email.required = mode !== "recovery";
-    password.required = needPassword;
-    password.autocomplete = mode === "sign-in" ? "current-password" : "new-password";
-    get("yoga-auth-submit").textContent = { "sign-in": "Sign in", reset: "Send reset link", recovery: "Set new password" }[mode];
-    get("yoga-create-account").hidden = mode === "recovery";
-    get("yoga-reset-password").textContent = mode === "sign-in" ? "Forgot password?" : "Back to sign in";
-  }
-
-  async function submitAuth(mode) {
-    const email = authForm.elements.email.value;
-    const password = authForm.elements.password.value;
-    const redirect = "https://www.selinebeci.com/yoga/";
-    let result;
-    if (mode === "reset") result = await auth.auth.resetPasswordForEmail(email, { redirectTo: redirect });
-    else if (mode === "recovery") result = await auth.auth.updateUser({ password });
-    else if (mode === "create") result = await auth.auth.signUp({ email, password, options: { emailRedirectTo: redirect } });
-    else result = await auth.auth.signInWithPassword({ email, password });
-    if (result.error) { status(result.error.message); return; }
-    authForm.elements.password.value = "";
-    if (mode === "create" && !result.data.session) status("Check your email to confirm your account, then return here to book.");
-    else if (mode === "reset") status("Check your email for a password reset link.");
-    else if (mode === "recovery") {
-      setAuthMode("sign-in");
-      session = (await auth.auth.getSession()).data.session;
-      status("Your password has been updated.");
-      await refreshAccount();
-    }
-  }
-
-  modal.addEventListener("close", () => {
-    if (stripeCheckout) stripeCheckout.destroy();
-    stripeCheckout = undefined;
-    get("yoga-class-choice").hidden = false;
-    get("yoga-stripe").replaceChildren();
-  });
-
-  for (const link of document.querySelectorAll("[data-yoga-plan]")) link.addEventListener("click", () => {
-    preferredPlan = link.dataset.yogaPlan;
-    if (schedule) renderClasses();
-  });
-
-  refreshClasses();
-  if (!window.supabase) { status("Student login is temporarily unavailable."); return; }
-  auth = window.supabase.createClient(url, key, { auth: { storageKey: "coorabell-yoga-students" } });
-  authForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    get("yoga-auth-submit").disabled = true;
-    try { await submitAuth(authMode); }
-    catch (_) { status("Please try again."); }
-    finally { get("yoga-auth-submit").disabled = false; }
-  });
-  get("yoga-create-account").addEventListener("click", async () => {
-    if (!authForm.reportValidity()) return;
-    get("yoga-create-account").disabled = true;
-    try { await submitAuth("create"); }
-    catch (_) { status("Your account could not be created. Please try again."); }
-    finally { get("yoga-create-account").disabled = false; }
-  });
-  get("yoga-reset-password").addEventListener("click", () => setAuthMode(authMode === "sign-in" ? "reset" : "sign-in"));
-  get("yoga-sign-out").addEventListener("click", () => auth.auth.signOut());
-  auth.auth.onAuthStateChange((event, activeSession) => {
-    session = activeSession;
-    if (event === "PASSWORD_RECOVERY") { setAuthMode("recovery"); authForm.hidden = false; get("student-login").scrollIntoView(); return; }
-    setTimeout(async () => {
-      try {
-        if (authMode === "recovery") return;
-        await refreshAccount();
-        const pending = new URLSearchParams(location.search).get("yoga_checkout");
-        if (pending && session) await finishCheckout(pending);
-        const item = wantedClass && schedule?.classes.find(row => row.id === wantedClass);
-        if (item && session) { wantedClass = ""; await chooseClass(item); }
-      } catch (_) { status("Your account could not load. Please try again."); }
-    }, 0);
-  });
-})();
+window.yogaOpenCheckout = openCheckout;
+load().then(afterPayment);
+}
