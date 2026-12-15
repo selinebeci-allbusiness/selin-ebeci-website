@@ -50,6 +50,13 @@ function paintWho() {
     $('cguest').hidden = true; $('cacct').hidden = true;
     prefill();
     $('guestFields').hidden = !!($('fname').value.trim() && $('femail').value.trim());
+  } else if (freeNow()) {
+    /* First Class Free: no password and no account. Just name, email and mobile, then book.
+       The booking is saved to their email, so My Account shows it if they log in with that email later. */
+    box.className = 'who out'; box.innerHTML = '';
+    $('cguest').hidden = false;
+    $('cguest').innerHTML = 'Been here before? <button class="link" id="clogin" type="button" style="padding:0">Log in</button>';
+    $('cacct').hidden = true; $('guestFields').hidden = false;
   } else {
     box.className = 'who out';
     box.innerHTML = `<div class="lopt"><p class="lopt-h" id="cOpt1">Option 1: Log in with Google</p>
@@ -59,6 +66,11 @@ function paintWho() {
     setCMode(cmode);
   }
 }
+function freeNow() {
+  return document.documentElement.classList.contains('free-only') || document.querySelector('input[name=opt]:checked')?.value === 'first-class-free';
+}
+document.addEventListener('yoga:mode', () => paintWho());
+$('opts').addEventListener('change', () => paintWho());
 /* Booking a free class is usually someone's first visit: open on Create account, with Log in as the option. */
 document.addEventListener('yoga:checkout', () => {
   const free = document.documentElement.classList.contains('free-only') || document.querySelector('input[name=opt]:checked')?.value === 'first-class-free';
@@ -79,7 +91,7 @@ function setCMode(m) {
 $('cSwitch').addEventListener('click', () => { setCMode(cmode === 'up' ? 'in' : 'up'); $('ferr').textContent = ''; });
 /* Not logged in yet: log in or create the account first, then carry on with the booking. */
 $('form').addEventListener('submit', async e => {
-  if (user) return;
+  if (user || $('cacct').hidden) return;
   e.preventDefault(); e.stopImmediatePropagation();
   const err = t => { $('ferr').textContent = t; };
   if ($('rest').inert) return;
@@ -167,7 +179,7 @@ document.addEventListener('click', async e => {
   const a = e.target.closest('[data-yt-login]');
   if (a) { e.preventDefault(); if (user) location.href = '/yoga/account/'; else openAuth(); return; }
   const t = e.target.closest('.yt button'); if (!t) return;
-  if (t.id === 'loginBtn') openAuth();
+  if (t.id === 'loginBtn' || t.id === 'clogin') openAuth();
   else if (t.id === 'cswitch') { await sb.auth.signOut(); ['fname','femail','fphone'].forEach(i => $(i).value = ''); }
   else if (t.id === 'logoutBtn') await sb.auth.signOut();
   else if (t.id === 'aclose') closeAuth();

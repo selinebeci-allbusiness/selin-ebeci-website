@@ -39,6 +39,7 @@ function setMode(m) {
   const q = new URLSearchParams(location.search);
   if (m === 'all') q.delete('offer'); else q.set('offer', m);
   history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+  document.dispatchEvent(new Event('yoga:mode'));
 }
 if (MODE !== 'all') setMode(MODE);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -306,6 +307,7 @@ function toHoliday() {
   paintOpts();
   const d = document.querySelector('input[name=opt][value=drop-in]');
   if (d) { d.checked = true; total(); }
+  document.dispatchEvent(new Event('yoga:mode'));
   $('payStep').scrollIntoView({block: 'nearest'});
 }
 $('toDropIn').addEventListener('click', toHoliday);
