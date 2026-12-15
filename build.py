@@ -99,7 +99,7 @@ YOGA_FOOTER = f'''<footer class="site-footer yoga-footer"><div class="footer-inn
     <li>{icon("globe")}<a href="/yoga/">www.selinebeci.com/yoga</a></li>
     <li>{icon("mail")}<a href="mailto:yoga@selinebeci.com">yoga@selinebeci.com</a></li>
     <li>{icon("phone")}<a href="tel:{PHONE_TEL}">{PHONE_DISPLAY}</a></li>
-    <li>{icon("ig")}<a href="{INSTAGRAM}" target="_blank" rel="noopener">@selinonthemind</a></li>
+    <li>{icon("ig")}<a href="https://www.instagram.com/selinonthemat/" target="_blank" rel="noopener">@selinonthemat</a></li>
   </ul>
   <div class="f-legal">
     <p class="f-copy">&copy; <span id="f-year">{date.today().year}</span> Yoga with Selin</p>
