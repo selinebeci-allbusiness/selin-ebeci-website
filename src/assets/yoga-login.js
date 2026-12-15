@@ -59,7 +59,11 @@ function paintWho() {
     setCMode(cmode);
   }
 }
-document.addEventListener('yoga:checkout', () => { cmode = 'in'; paintWho(); });
+/* Booking a free class is usually someone's first visit: open on Create account, with Log in as the option. */
+document.addEventListener('yoga:checkout', () => {
+  const free = document.documentElement.classList.contains('free-only') || document.querySelector('input[name=opt]:checked')?.value === 'first-class-free';
+  cmode = free ? 'up' : 'in'; paintWho();
+});
 
 let cmode = 'in';
 function setCMode(m) {
