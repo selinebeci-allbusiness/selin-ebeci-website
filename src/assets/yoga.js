@@ -182,9 +182,21 @@ function optionsFor(s) {
     return own.concat(all.filter(p => p.slug === 'drop-in'));
   }
   const own = mine ? [{slug: 'my-package', name: 'Use my ' + mine.name, description: mine.detail, price_cents: 0, own: true}] : [];
-  /* A weekly plan they already have isn't offered again. */
+  /* A weekly plan they already have isn't offered again. On One Class a Week, Unlimited is offered as a switch:
+     pay the difference today and the plan becomes Unlimited from now on. */
   const subscribed = window.yogaStatus?.subscribed || [];
-  return own.concat(all.filter(p => (p.applies_to || ['class']).includes('class') && !subscribed.includes(p.slug)));
+  const opts = all.filter(p => (p.applies_to || ['class']).includes('class') && !subscribed.includes(p.slug));
+  const up = upgradeOffer(subscribed, all);
+  return own.concat(up ? opts.map(p => p.slug === 'unlimited-weekly' ? up : p) : opts);
+}
+
+function upgradeOffer(subscribed, all) {
+  if (!subscribed.includes('one-class-weekly') || subscribed.includes('unlimited-weekly')) return null;
+  const from = all.find(p => p.slug === 'one-class-weekly'), to = all.find(p => p.slug === 'unlimited-weekly');
+  if (!from || !to) return null;
+  const diff = to.price_cents - from.price_cents;
+  return {slug: 'upgrade-unlimited', name: 'Switch to Unlimited', upgrade: true, price_cents: diff, to: to.price_cents, from: from.price_cents,
+    description: `Come to as many classes as you like. Pay ${money(diff)} today for the difference this week, then ${money(to.price_cents)} a week instead of ${money(from.price_cents)}.`};
 }
 
 function paintOpts() {
@@ -199,7 +211,7 @@ function paintOpts() {
     : opts.map((p, i) => `<label class="opt">
       <input type="radio" name="opt" value="${esc(p.slug)}" ${i === 0 ? 'checked' : ''}>
       <div><b>${esc(p.name)}</b><span>${esc(p.description || '')}</span></div>
-      <div class="amt">${p.own ? 'Included' : p.price_cents ? money(p.price_cents) : 'Free'}${p.billing_interval ? '<span> /' + esc(p.billing_interval) + '</span>' : ''}</div>
+      <div class="amt">${p.own ? 'Included' : p.upgrade ? money(p.price_cents) + '<span> today</span>' : p.price_cents ? money(p.price_cents) : 'Free'}${p.billing_interval ? '<span> /' + esc(p.billing_interval) + '</span>' : ''}</div>
     </label>`).join(''));
   /* Links from the plan cards can pick the plan: ?package=unlimited-weekly */
   const wantPkg = new URLSearchParams(location.search).get('package');
@@ -229,7 +241,7 @@ function openCheckout(id) {
 
 const BOOK_ERRORS = {ALREADY_BOOKED: 'You are already booked into this class.', CLASS_FULL: 'Sorry, this class has just filled up.',
   TOO_FAR_AHEAD: 'Bookings open one month before the class.', NOT_LOGGED_IN: 'Please log in first.',
-  WEEKLY_PLAN_USED: 'Your One Class a Week is already used for that week, so please choose a Drop In to come to this class too.',
+  WEEKLY_PLAN_USED: 'Your One Class a Week is already used for that week. To come to this class too, choose a Drop In, or switch to Unlimited.',
   NO_PACKAGE: 'Your plan does not cover this class. Please choose another option.'};
 
 async function quickBook(mine) {
@@ -255,9 +267,12 @@ function total() {
   const sel = document.querySelector('input[name=opt]:checked'); if (!sel) return;
   const p = optionsFor(current).find(x => x.slug === sel.value);
   if (!p) return;
-  $('ftotal').textContent = p.own ? 'Included in your ' + (pkgFor(current)?.name || 'plan')
+  $('ftotal').textContent = p.upgrade ? money(p.price_cents) + ', then ' + money(p.to) + ' a week'
+    : p.own ? 'Included in your ' + (pkgFor(current)?.name || 'plan')
     : p.price_cents ? money(p.price_cents) + (p.billing_interval ? ' a ' + p.billing_interval : '') : 'Free';
-  $('fpay').textContent = p.own ? 'Book this class' : p.price_cents ? 'Continue to payment' : 'Confirm my free class';
+  $('fpay').textContent = p.upgrade ? 'Switch to Unlimited and book' : p.own ? 'Book this class' : p.price_cents ? 'Continue to payment' : 'Confirm my free class';
+  $('upnote').hidden = !p.upgrade;
+  if (p.upgrade) $('upnote').innerHTML = `<b>Your plan will change to Unlimited.</b> We'll charge ${esc(money(p.price_cents))} today to the card on your plan, for the difference this week. From your next renewal you'll pay ${esc(money(p.to))} a week instead of ${esc(money(p.from))}, and you can come to as many classes as you like.`;
   localCheck();
 }
 
@@ -327,6 +342,7 @@ $('form').addEventListener('submit', e => {
     bookFree(name, email, $('fphone').value.trim()); return;
   }
   if (choice === 'my-package') { bookWithMine(); return; }
+  if (choice === 'upgrade-unlimited') { upgradeAndBook(); return; }
   payWithStripe(choice, name, email, $('fphone').value.trim());
 });
 
@@ -429,6 +445,36 @@ async function bookWithMine() {
     render();
   } catch (err) {
     $('ferr').textContent = BOOK_ERRORS[err.message] || 'Something went wrong and you are not booked yet. Please try again.';
+    $('fpay').disabled = false; total();
+  }
+}
+
+/* One Class a Week used up: switch to Unlimited. The difference is charged to the card on their plan, no payment form. */
+const UPGRADE_ERRORS = {UPGRADE_PAYMENT_FAILED: 'Your card on file could not be charged, so your plan has not changed. Please choose a Drop In, or email yoga@selinebeci.com.',
+  NO_WEEKLY_PLAN: 'We could not find an active One Class a Week on your account. Please choose another option.',
+  NOT_LOGGED_IN: 'Please log in first.', CLASS_FULL: 'Sorry, this class has just filled up.', ALREADY_BOOKED: 'You are already booked into this class.',
+  CLASS_UNAVAILABLE: 'Sorry, this class can no longer be booked. Please pick another time.'};
+async function upgradeAndBook() {
+  $('fpay').disabled = true; $('fpay').textContent = 'Switching your plan…'; $('ferr').textContent = '';
+  try {
+    const token = await window.yogaAccessToken?.();
+    if (!token) throw new Error('NOT_LOGGED_IN');
+    const r = await fetch(SB_URL + '/functions/v1/yoga-checkout', {method: 'POST',
+      headers: {apikey: SB_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
+      body: JSON.stringify({action: 'upgrade', session_id: current.id})});
+    const res = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(res.error || 'ERROR');
+    const st = new Date(current.starts_at);
+    window.yogaRefreshStatus?.();
+    $('form').hidden = true; $('paydone').style.display = 'block'; $('sheet').querySelector('.panel').scrollTop = 0;
+    if (res.status === 'booked') {
+      spots[current.id] = Math.max((spots[current.id] ?? current.capacity) - 1, 0); booked.add(String(current.id)); render();
+      $('paydone').innerHTML = `<b>You're on Unlimited, and you're booked!</b><br>I look forward to seeing you on the mat on ${esc(fmt(st, {weekday: 'long', day: 'numeric', month: 'long'}))} at ${esc(timeOf(st))}. We charged ${esc(money(res.charged_cents))} for this week; from your next renewal your plan is ${esc(money(res.new_price_cents))} a week. A receipt is on its way to your email.` + ADDRESS_HTML;
+    } else {
+      $('paydone').innerHTML = `<b>You're on Unlimited now</b>, but this class filled up while we were switching your plan. Please pick another class: your Unlimited plan covers it.`;
+    }
+  } catch (err) {
+    $('ferr').textContent = UPGRADE_ERRORS[err.message] || 'Something went wrong and nothing has changed. Please try again.';
     $('fpay').disabled = false; total();
   }
 }

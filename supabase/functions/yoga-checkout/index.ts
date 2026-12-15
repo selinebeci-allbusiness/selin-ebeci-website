@@ -3,6 +3,7 @@
 // POST {action:"create", session_id, product, name, email, phone, return_url}       -> {client_secret, checkout_id, publishable_key}
 // POST {action:"create", session_id, product, student_id} with an admin's login      -> app.selinebeci.com taking a card at the door:
 //      the 7-day booking window doesn't apply and the class can be booked until it ends (capacity still does).
+// POST {action:"upgrade", session_id} with a student's login                       -> One Class a Week to Unlimited (see upgrade())
 // POST {action:"status", checkout_id}                                                -> {status, ...}
 import { cors, db, fulfill, json, pub, publishableKey, SITE, stripe } from "./stripe.ts";
 
@@ -166,6 +167,74 @@ async function create(req: Request, b: any) {
   return json({ client_secret: cs.client_secret, checkout_id: cs.id, publishable_key: await publishableKey() });
 }
 
+// One Class a Week used up for the week -> switch to Unlimited from the booking window: charge the price difference now
+// to the card on their subscription, move the subscription to the Unlimited price from the next renewal (no proration),
+// switch the plan in the database and book the class. POST {action:"upgrade", session_id} with the student's login.
+async function upgrade(req: Request, b: any) {
+  const user = await userFor(req);
+  if (!user) return json({ error: "NOT_LOGGED_IN" }, 401);
+  const { data: student } = await db.from("students").select("*").eq("user_id", user.id).maybeSingle();
+  if (!student) return json({ error: "NOT_LOGGED_IN" }, 401);
+  const { data: prods } = await db.from("products").select("*").in("slug", ["one-class-weekly", "unlimited-weekly"]);
+  const from = prods?.find((p: any) => p.slug === "one-class-weekly"), to = prods?.find((p: any) => p.slug === "unlimited-weekly");
+  if (!from || !to) return json({ error: "BAD_PRODUCT" }, 400);
+  const { data: mem } = await db.from("memberships").select("*").eq("student_id", student.id).eq("product_id", from.id)
+    .eq("status", "active").not("stripe_subscription_id", "is", null).order("started_at").limit(1).maybeSingle();
+  if (!mem) return json({ error: "NO_WEEKLY_PLAN" }, 400);
+  const { data: cls } = await db.from("class_sessions").select("id,kind,status,starts_at,capacity").eq("id", b.session_id).maybeSingle();
+  if (!cls || cls.status !== "scheduled" || new Date(cls.starts_at).getTime() + 5 * 60000 <= Date.now()) return json({ error: "CLASS_UNAVAILABLE" }, 400);
+  const { count } = await db.from("class_bookings").select("id", { count: "exact", head: true }).eq("session_id", cls.id).in("status", ["booked", "attended"]);
+  if ((count ?? 0) >= cls.capacity) return json({ error: "CLASS_FULL" }, 400);
+  const { data: dup } = await db.from("class_bookings").select("id").eq("session_id", cls.id).eq("student_id", student.id).in("status", ["booked", "attended"]).limit(1);
+  if (dup?.length) return json({ error: "ALREADY_BOOKED" }, 400);
+
+  const diff = to.price_cents - from.price_cents;
+  const sub = await stripe("GET", "subscriptions/" + mem.stripe_subscription_id);
+  const item = sub.items?.data?.[0];
+  if (!item || !["active", "trialing"].includes(sub.status)) return json({ error: "NO_WEEKLY_PLAN" }, 400);
+  const customer = typeof sub.customer === "string" ? sub.customer : sub.customer?.id;
+  const pm = (typeof sub.default_payment_method === "string" ? sub.default_payment_method : sub.default_payment_method?.id) || undefined;
+  const metadata = { site: SITE, student_id: student.id, product_id: to.id, membership_id: mem.id, kind: "plan_upgrade" };
+
+  // 1. Charge the difference for this week.
+  let invoiceId = "";
+  if (diff > 0) {
+    const inv = await stripe("POST", "invoices", { customer, collection_method: "charge_automatically", auto_advance: "false",
+      pending_invoice_items_behavior: "exclude", default_payment_method: pm, metadata,
+      description: `Switch from ${from.name} to ${to.name} – Yoga with Selin, Coorabell Hall` });
+    invoiceId = inv.id;
+    await stripe("POST", "invoiceitems", { customer, invoice: inv.id, amount: diff, currency: (to.currency || "AUD").toLowerCase(),
+      description: `${to.name} for the rest of this week (difference from ${from.name})`, metadata });
+    await stripe("POST", "invoices/" + inv.id + "/finalize", {});
+    try {
+      const paid = await stripe("POST", "invoices/" + inv.id + "/pay", pm ? { payment_method: pm } : {});
+      if (paid.status !== "paid") throw new Error("unpaid");
+    } catch (e) {
+      try { await stripe("POST", "invoices/" + inv.id + "/void", {}); } catch { /* already gone */ }
+      console.error("upgrade charge failed", (e as Error).message);
+      return json({ error: "UPGRADE_PAYMENT_FAILED" }, 402);
+    }
+  }
+  // 2. From the next renewal: the Unlimited price.
+  const { data: setting } = await db.from("app_settings").select("value").eq("key", "stripe_product_unlimited-weekly").maybeSingle();
+  let stripeProduct = setting?.value as string | undefined;
+  if (!stripeProduct) {
+    stripeProduct = (await stripe("POST", "products", { name: `${to.name} · Yoga with Selin, Coorabell Hall`, metadata: { site: SITE } })).id;
+    await db.from("app_settings").upsert({ key: "stripe_product_unlimited-weekly", value: stripeProduct });
+  }
+  await stripe("POST", "subscriptions/" + sub.id, {
+    items: { 0: { id: item.id, price_data: { currency: (to.currency || "AUD").toLowerCase(), product: stripeProduct, unit_amount: to.price_cents,
+      recurring: { interval: to.billing_interval || "week" } } } },
+    proration_behavior: "none", metadata: { ...(sub.metadata || {}), product_id: to.id },
+    description: `${to.name} – Yoga with Selin, Coorabell Hall`,
+  });
+  // 3. The plan, the payment and the class in the database.
+  const { data, error } = await db.rpc("upgrade_membership_and_book", { p_membership_id: mem.id, p_new_product_id: to.id,
+    p_session_id: cls.id, p_amount_cents: diff, p_invoice_id: invoiceId || null });
+  if (error) { console.error("upgrade db", error.message); return json({ error: "SERVER_ERROR" }, 500); }
+  return json({ status: data.booked ? "booked" : "not_booked", reason: data.reason, charged_cents: diff, new_price_cents: to.price_cents, product: to.name });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -191,6 +260,7 @@ Deno.serve(async (req) => {
       return json({ status: r?.status || "unknown" });
     }
     if (b.action === "create") return await create(req, b);
+    if (b.action === "upgrade") return await upgrade(req, b);
     return json({ error: "BAD_ACTION" }, 400);
   } catch (e) {
     const msg = (e as Error).message;
