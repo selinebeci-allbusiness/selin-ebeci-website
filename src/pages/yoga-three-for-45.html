@@ -63,7 +63,7 @@ function paint() {
   $('oPass').autocomplete = mode === 'up' ? 'new-password' : 'current-password';
   $('oModeLine').innerHTML = mode === 'up' ? 'Already have an account? <button class="link" id="oMode" type="button">Log in</button>' : 'New here? <button class="link" id="oMode" type="button">Create an account</button>';
   $('oMode').onclick = () => { mode = mode === 'up' ? 'in' : 'up'; $('oErr').textContent = ''; paint(); };
-  $('oPay').textContent = u ? 'Continue to payment' : (mode === 'up' ? 'Create account and continue to payment' : 'Log in and continue to payment');
+  $('oPay').textContent = 'Continue to payment';
 }
 paint();
 sb.auth.onAuthStateChange((_e, s) => { session = s; paint(); });
@@ -94,7 +94,7 @@ $('offerForm').addEventListener('submit', async e => {
   e.preventDefault();
   $('oErr').textContent = ''; $('oPay').disabled = true;
   try {
-    if (!session) { $('oPay').textContent = mode === 'up' ? 'Creating your account…' : 'Logging in…'; await signIn(); paint(); }
+    if (!session) { $('oPay').textContent = 'One moment…'; await signIn(); paint(); }
   } catch (err) { $('oErr').textContent = err.message; $('oPay').disabled = false; paint(); return; }
   const u = session.user, name = nameOf(u) || $('oName').value.trim() || u.email, email = u.email;
   $('oPay').textContent = 'Opening secure payment…';
@@ -107,7 +107,7 @@ $('offerForm').addEventListener('submit', async e => {
     if (!r.ok || !body.client_secret) throw new Error(body.error || 'ERROR');
     const stripe = Stripe(body.publishable_key);
     embedded = await (stripe.createEmbeddedCheckoutPage || stripe.initEmbeddedCheckout).bind(stripe)({fetchClientSecret: async () => body.client_secret, onComplete: () => done(body.checkout_id)});
-    $('offerForm').hidden = true; $('oPaybox').hidden = false; embedded.mount('#oStripe');
+    $('offerForm').hidden = true; $('oPaybox').hidden = false; embedded.mount('#oStripe'); $('oPaybox').scrollIntoView({behavior: 'smooth', block: 'start'});
   } catch (err) { $('oErr').textContent = ERR[err.message] || 'Something went wrong and you have not been charged. Please try again.'; }
   finally { $('oPay').disabled = false; paint(); }
 });
