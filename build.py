@@ -50,7 +50,14 @@ def icon(name):
     return f'<svg class="f-icon" viewBox="0 0 24 24" aria-hidden="true">{ICON[name]}</svg>'
 
 
-def header(current, minimal=False):
+def header(current, minimal=False, yoga=False):
+    # Yoga at Coorabell pages (/yoga and everything under it): no hypnotherapy menu, just the name, linking to /yoga.
+    if yoga:
+        return '''<header class="site-header minimal yoga-header">
+  <a class="name-left" href="/yoga/" aria-label="Yoga with Selin, home"><img src="/assets/brand/selin.svg" alt="Selin" width="1017" height="672"></a>
+  <span></span>
+  <a class="name-right" href="/yoga/" tabindex="-1" aria-hidden="true"><img src="/assets/brand/ebeci.svg" alt="" width="1017" height="672"></a>
+</header>'''
     if minimal:
         return '''<header class="site-header minimal">
   <a class="name-left" href="/" aria-label="Selin Ebeci, home"><img src="/assets/brand/selin.svg" alt="Selin" width="1017" height="672"></a>
@@ -147,7 +154,7 @@ def layout(meta, body):
 </head>
 <body class="page-{path.strip("/").replace("/", "-") or "home"}">
 <a class="skip" href="#main">Skip to content</a>
-{header("/blog" if path.startswith("/blog/") else path, meta.get("minimal", False))}
+{header("/blog" if path.startswith("/blog/") else path, meta.get("minimal", False), meta.get("footer") == "yoga")}
 <main id="main">
 {body}
 </main>
