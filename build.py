@@ -91,6 +91,25 @@ FOOTER = f'''<footer class="site-footer"><div class="footer-inner">
 </div></footer>'''
 
 
+# Yoga at Coorabell pages (meta "footer": "yoga"): the yoga business's own details and links.
+YOGA_FOOTER = f'''<footer class="site-footer yoga-footer"><div class="footer-inner">
+  <a class="f-logo" href="/yoga/" aria-label="Yoga with Selin"><img src="/assets/brand/selin.svg" alt="Selin" width="1017" height="672"><img src="/assets/brand/ebeci.svg" alt="Ebeci" width="1017" height="672"></a>
+  <ul class="f-list">
+    <li>{icon("pin")}<a href="https://www.google.com/maps/search/?api=1&amp;query=Coorabell+Hall+565+Coolamon+Scenic+Drive+Coorabell+NSW+2479" target="_blank" rel="noopener">Coorabell Hall, 565 Coolamon Scenic Drive, Coorabell NSW</a></li>
+    <li>{icon("globe")}<a href="/yoga/">www.selinebeci.com/yoga</a></li>
+    <li>{icon("mail")}<a href="mailto:yoga@selinebeci.com">yoga@selinebeci.com</a></li>
+    <li>{icon("phone")}<a href="tel:{PHONE_TEL}">{PHONE_DISPLAY}</a></li>
+    <li>{icon("ig")}<a href="{INSTAGRAM}" target="_blank" rel="noopener">@selinonthemind</a></li>
+  </ul>
+  <div class="f-legal">
+    <p class="f-copy">&copy; <span id="f-year">{date.today().year}</span> Yoga with Selin</p>
+    <a href="/yoga/?offer=free#classes">Book a Free Class</a>
+    <a href="/yoga/account/">My Account</a>
+    <a href="/">Hypnotherapy with Selin</a>
+  </div>
+</div></footer>'''
+
+
 SCRIPT = '''<script>
 document.getElementById('f-year').textContent = new Date().getFullYear();
 var t = document.querySelector('.menu-toggle'), n = document.getElementById('site-nav');
@@ -133,7 +152,7 @@ def layout(meta, body):
 <main id="main">
 {body}
 </main>
-{FOOTER}
+{YOGA_FOOTER if meta.get('footer') == 'yoga' else FOOTER}
 {SCRIPT}
 </body>
 </html>
