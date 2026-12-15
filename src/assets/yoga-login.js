@@ -58,7 +58,6 @@ function paintWho() {
     $('cguest').hidden = true; $('cacct').hidden = false; $('guestFields').hidden = true;
     setCMode(cmode);
   }
-  paintGoogle();
 }
 document.addEventListener('yoga:checkout', () => { cmode = 'in'; paintWho(); });
 
@@ -156,17 +155,6 @@ window.yogaBookWithMine = async id => {
 };
 window.yogaRefreshStatus = () => loadStatus();
 window.yogaAccessToken = async () => (await sb.auth.getSession()).data.session?.access_token;
-/* Google sign-in shows only once it is switched on for this Supabase project (Authentication > Providers > Google). */
-var googleOn = false;
-function paintGoogle() { document.querySelectorAll('#agoogle, #cgoogle').forEach(b => {
-  const box = b.closest('.lopt'); if (!box) return;
-  box.hidden = !googleOn;
-  const or = box.nextElementSibling; if (or && or.classList.contains('or')) or.hidden = !googleOn;
-  const two = box.parentElement.querySelector('#aOpt2, #cOpt2'); if (two) two.hidden = !googleOn;
-}); }
-fetch(SB_URL + '/auth/v1/settings', {headers: {apikey: SB_KEY}}).then(r => r.json()).then(j => { googleOn = !!j?.external?.google; paintGoogle(); }).catch(() => {});
-paintGoogle();
-document.addEventListener('yoga:checkout', () => setTimeout(paintGoogle, 0));
 sb.auth.onAuthStateChange((_e, session) => { user = session?.user || null; paintBar(); paintWho(); setTimeout(loadStatus, 0); });
 /* "Member login" links (#login) open the login panel straight away. */
 sb.auth.getSession().then(({data}) => { if (location.hash === '#login' && !data.session) openAuth(); });
