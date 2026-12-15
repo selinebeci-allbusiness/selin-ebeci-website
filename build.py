@@ -105,7 +105,6 @@ YOGA_FOOTER = f'''<footer class="site-footer yoga-footer"><div class="footer-inn
     <p class="f-copy">&copy; <span id="f-year">{date.today().year}</span> Yoga with Selin</p>
     <a href="/yoga/?offer=free#classes">Book a Free Class</a>
     <a href="/yoga/account/">My Account</a>
-    <a href="/">Hypnotherapy with Selin</a>
   </div>
 </div></footer>'''
 
