@@ -189,7 +189,10 @@ document.addEventListener('click', async e => {
   else if (t.id === 'tabUp') setMode('up');
   else if (t.dataset.id) setTimeout(prefill, 0);
   else if (t.id === 'agoogle' || t.id === 'cgoogle') {
-    if ($('sheet').classList.contains('open') && $('sheet').dataset.id) sessionStorage.setItem('yogaResume', $('sheet').dataset.id);
+    /* Remember the class, the booking mode (free / holiday) and the chosen option, so the booking carries on after Google. */
+    if ($('sheet').classList.contains('open') && $('sheet').dataset.id) sessionStorage.setItem('yogaResume', JSON.stringify({
+      id: $('sheet').dataset.id, mode: new URLSearchParams(location.search).get('offer') || 'all',
+      opt: document.querySelector('input[name=opt]:checked')?.value || null}));
     const { error } = await sb.auth.signInWithOAuth({provider: 'google', options: {redirectTo: here() + '#classes'}});
     if (error) { (t.id === 'agoogle' ? $('aerr') : $('ferr')).textContent = 'Google sign-in is not available yet. Please use your email for now.'; }
   } else if (t.id === 'aforgot') {

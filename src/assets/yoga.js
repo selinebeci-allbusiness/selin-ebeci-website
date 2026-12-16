@@ -101,12 +101,30 @@ async function load() {
   if (sessions.some(x => ymd(new Date(x.starts_at)) === ymd(new Date()))) selectedDay = ymd(new Date());
   render();
   /* Coming back from Google sign-in started in the Book now window: reopen that class. */
-  const resume = sessionStorage.getItem('yogaResume');
+  let resume = sessionStorage.getItem('yogaResume');
   if (resume) {
     sessionStorage.removeItem('yogaResume');
-    const s = sessions.find(x => String(x.id) === resume);
-    if (s) { selectedDay = ymd(new Date(s.starts_at)); render(); openCheckout(resume); }
+    try { resume = JSON.parse(resume); } catch (e) { resume = {id: resume}; }
+    if (typeof resume !== 'object' || !resume) resume = {id: String(resume)};
+    const s = sessions.find(x => String(x.id) === String(resume.id));
+    if (s) {
+      if (resume.mode && resume.mode !== MODE) setMode(resume.mode);
+      selectedDay = ymd(new Date(s.starts_at)); render(); openCheckout(String(resume.id));
+      /* They had already chosen a paid option (e.g. a Drop In while on holiday): pick it again and go straight to payment. */
+      const pick = resume.opt && document.querySelector(`input[name=opt][value="${CSS.escape(resume.opt)}"]`);
+      if (pick && $('sheet').classList.contains('open') && $('paydone').style.display !== 'block') {
+        pick.checked = true; total();
+        if (!['first-class-free', 'my-package'].includes(resume.opt)) resumeToPayment();
+      }
+    }
   }
+}
+
+/* After Google sign-in: wait until the login has loaded (name and email filled in), then continue to payment. */
+function resumeToPayment(tries = 0) {
+  if (!$('sheet').classList.contains('open')) return;
+  if (window.yogaStatus && $('fname').value.trim() && $('femail').value.trim()) { $('form').requestSubmit(); return; }
+  if (tries < 40) setTimeout(() => resumeToPayment(tries + 1), 250);
 }
 
 function render() {
