@@ -115,7 +115,7 @@ $('offerForm').addEventListener('submit', async e => {
         body: JSON.stringify({action: 'create', product: '3-for-45', name, email, phone: mobile, return_url: location.href.split(/[?#]/)[0]})}), loadStripe()]);
       const body = await r.json().catch(() => ({}));
       if (!r.ok || !body.client_secret) throw new Error(ERR[body.error] || 'Something went wrong and you have not been charged. Please try again.');
-      knownPhone = mobile;
+      if (mobile) knownPhone = mobile;
       const stripe = Stripe(body.publishable_key);
       embedded = await (stripe.createEmbeddedCheckoutPage || stripe.initEmbeddedCheckout).bind(stripe)({fetchClientSecret: async () => body.client_secret, onComplete: () => done(body.checkout_id)});
       embedded.mount('#oStripe');

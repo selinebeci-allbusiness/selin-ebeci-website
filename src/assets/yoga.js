@@ -408,7 +408,7 @@ function payWithStripe(product, name, email, phone) {
         body: JSON.stringify({action: 'create', session_id: current.id, product, name, email, phone: mobile, return_url: location.href.split(/[?#]/)[0]})}), loadStripe()]);
       const body = await r.json().catch(() => ({}));
       if (!r.ok || !body.client_secret) throw new Error(PAY_ERRORS[body.error] || 'Something went wrong and you have not been charged. Please try again.');
-      window.yogaPhone = mobile;
+      if (mobile) window.yogaPhone = mobile;
       const stripe = Stripe(body.publishable_key);
       const make = (stripe.createEmbeddedCheckoutPage || stripe.initEmbeddedCheckout).bind(stripe);
       embedded = await make({fetchClientSecret: async () => body.client_secret, onComplete: () => paid(body.checkout_id)});

@@ -73,7 +73,6 @@ async function createOffer(req: Request, b: any) {
   }
   const user = await userFor(req);
   const student = await studentFor(user, b.name || "", b.email || "", b.phone || "");
-  if (!student.phone) return json({ error: "PHONE_REQUIRED" }, 400); // asked above the payment form on the site
   if (slug === "3-for-45") {
     const { data: open } = await db.rpc("three_for_45_offer_open", { p_student_id: student.id });
     if (!open) return json({ error: "OFFER_CLOSED" }, 400);
@@ -137,7 +136,6 @@ async function create(req: Request, b: any) {
     if (!student) return json({ error: "NO_STUDENT" }, 400);
   }
   student ??= await studentFor(admin ? null : user, b.name || "", b.email || "", b.phone || "");
-  if (!admin && !student.phone) return json({ error: "PHONE_REQUIRED" }, 400); // asked above the payment form on the site
   const { data: dup } = await db.from("class_bookings").select("id").eq("session_id", cls.id).eq("student_id", student.id)
     .in("status", ["booked", "attended"]).limit(1);
   if (dup?.length) return json({ error: "ALREADY_BOOKED" }, 400);
@@ -284,7 +282,7 @@ async function planCancel(req: Request, b: any, cancel: boolean) {
   return json({ status: cancel ? "cancelled" : "kept", ends_at: endsAt, canceled_classes: data?.canceled_classes ?? 0 });
 }
 
-// POST {action:"phone", checkout_id, phone}: the student changed the mobile above the payment form after it opened.
+// POST {action:"phone", checkout_id, phone}: the mobile typed in the box above the payment form (required there before paying).
 async function setPhone(b: any) {
   const phone = String(b.phone || "").trim(), d = phone.replace(/\D/g, "");
   if (!/^cs_\w+$/.test(b.checkout_id || "") || d.length < 8 || d.length > 15) return json({ error: "BAD_INPUT" }, 400);
