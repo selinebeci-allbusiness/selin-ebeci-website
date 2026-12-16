@@ -48,7 +48,7 @@ async function receipt(o: any) {
     row("Date", esc(dayLong(p.created_at))) +
     row("Paid by", "Card (Stripe)") +
     row("Reference", esc(ref))) +
-    (renewal ? `<p>Your ${esc(pr.name)} renews automatically each ${esc(pr.billing_interval)}. You can cancel any time in <a href="${ACCOUNT}" style="color:${OLIVE}">My Account</a>.</p>` : "") +
+    (renewal ? `<p>Your ${esc(pr.name)} renews automatically each ${esc(pr.billing_interval)}. Cancel anytime yourself in <a href="${ACCOUNT}" style="color:${OLIVE}">My Account</a>. No contracts, no setup fee, no obligations.</p>` : "") +
     `<p><a href="${PAGE}#classes" style="display:inline-block;background:${OLIVE};color:#fff;text-decoration:none;border-radius:10px 0;padding:12px 22px;font-size:15px;font-weight:600">Book your classes</a></p>` +
     `<p>You can see your plans and classes any time in <a href="${ACCOUNT}" style="color:${OLIVE}">My Account</a>.</p><p>With love,<br>Selin</p>`);
   return { to: st?.email, subject: `Your receipt from Yoga with Selin – ${pr?.name || "purchase"}`, html };

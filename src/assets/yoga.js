@@ -199,6 +199,8 @@ function upgradeOffer(subscribed, all) {
     description: `Come to as many classes as you like. Pay ${money(diff)} today for the difference this week, then ${money(to.price_cents)} a week instead of ${money(from.price_cents)}.`};
 }
 
+/* Shown with both weekly subscriptions. */
+const NO_TIES = 'Cancel anytime yourself in My Account. No contracts, no setup fee, no obligations.';
 function paintOpts() {
   const opts = optionsFor(current);
   const usedFree = MODE === 'free' && opts.length && !opts.some(p => p.slug === 'first-class-free');
@@ -210,7 +212,7 @@ function paintOpts() {
     (!opts.length ? '<p class="opt-empty">Plans could not be loaded. Please refresh the page, or email yoga@selinebeci.com to book.</p>'
     : opts.map((p, i) => `<label class="opt">
       <input type="radio" name="opt" value="${esc(p.slug)}" ${i === 0 ? 'checked' : ''}>
-      <div><b>${esc(p.name)}</b><span>${esc(p.description || '')}</span></div>
+      <div><b>${esc(p.name)}</b><span>${esc(p.description || '')}</span>${p.billing_interval && !p.own ? `<span class="opt-free">${esc(NO_TIES)}</span>` : ''}</div>
       <div class="amt">${p.own ? 'Included' : p.upgrade ? money(p.price_cents) + '<span> today</span>' : p.price_cents ? money(p.price_cents) : 'Free'}${p.billing_interval ? '<span> /' + esc(p.billing_interval) + '</span>' : ''}</div>
     </label>`).join(''));
   /* Links from the plan cards can pick the plan: ?package=unlimited-weekly */
