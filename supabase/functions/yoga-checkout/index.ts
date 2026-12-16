@@ -94,7 +94,7 @@ async function create(req: Request, b: any) {
   const sydDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney" }).format(d);
   const [yy, mm, dd] = sydDay(new Date()).split("-").map(Number);
   const lastDay = new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate();
-  // Launch: the first month of classes (21 January to 21 February 2027) can be booked straight away.
+  // Launch: the first month of classes (19 January to 21 February 2027) can be booked straight away.
   const until = [new Date(Date.UTC(yy, mm, Math.min(dd, lastDay), 12)).toISOString().slice(0, 10), "2027-02-21"].sort()[1];
   if (!admin && sydDay(new Date(cls.starts_at)) > until) return json({ error: "TOO_FAR_AHEAD" }, 400);
 

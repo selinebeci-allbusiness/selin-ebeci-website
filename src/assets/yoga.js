@@ -74,13 +74,13 @@ async function sb(path, opts = {}) {
 
 async function load() {
   /* Booking stays open until 5 minutes after a class starts; bookings open one month ahead.
-     The timetable shows the next 8 class days (Thursdays and Saturdays), side by side, with no arrows. */
+     The timetable shows the next 8 class days (Tuesdays, Thursdays and Saturdays), side by side, with no arrows. */
   const from = new Date(Date.now() - 5*60000).toISOString(), ahead = new Date(Date.now() + 120*864e5).toISOString();
   const today = ymd(new Date());
   try {
     const s = await sb('/rest/v1/class_sessions?select=id,kind,title,description,starts_at,ends_at,capacity,teachers(name,photo_url),class_styles(slug,name,description)&status=eq.scheduled&kind=eq.class&starts_at=gte.' + encodeURIComponent(from) + '&starts_at=lt.' + encodeURIComponent(ahead) + '&order=starts_at');
     s.forEach(x => { x.teacher_name = x.teachers?.name || null; x.teacher_photo = x.teachers?.photo_url || null; });
-    classDays = [...new Set(s.map(x => ymd(new Date(x.starts_at))).filter(k => [4, 6].includes(noonOf(k).getUTCDay())))].slice(0, 8);
+    classDays = [...new Set(s.map(x => ymd(new Date(x.starts_at))).filter(k => [2, 4, 6].includes(noonOf(k).getUTCDay())))].slice(0, 8);
     sessions = s.filter(x => classDays.includes(ymd(new Date(x.starts_at))));
     const lastDay = classDays[classDays.length - 1] || today;
     const [p, sp] = await Promise.all([
@@ -89,7 +89,7 @@ async function load() {
     ]);
     products = p; window.allProducts = p; live = true;
     sp.forEach(r => spots[r.session_id] = r.spots_left);
-    if (classDays[0] && classDays[0] > today && classDays[0] <= '2027-01-21') {
+    if (classDays[0] && classDays[0] > today && classDays[0] <= '2027-01-19') {
       $('notice').hidden = false;
       $('notice').textContent = 'Classes start on ' + fmt(noonOf(classDays[0]), {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}) + '.';
     }
