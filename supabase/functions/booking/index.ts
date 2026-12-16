@@ -93,6 +93,15 @@ async function computeSlots(ctx: NonNullable<Awaited<ReturnType<typeof loadType>
     ? await sb.from("availability_windows").select("*").in("id", winIds)
     : { data: [] as any[] };
 
+  // Days with their own hours (Settings > specific dates): on those days only that date's hours count, not the weekly ones.
+  // A day listed with no hours is unavailable.
+  const { data: dayRows } = await sb.from("availability_days").select("calendar_id, day").in("calendar_id", calIds).gte("day", from).lte("day", to);
+  const ownDay = new Set((dayRows ?? []).map((r) => r.calendar_id + "|" + r.day));
+  for (const w of windows ?? []) if (w.specific_date) {
+    const c = (links ?? []).find((l) => l.window_id === w.id)?.calendar_id;
+    if (c) ownDay.add(c + "|" + w.specific_date);
+  }
+
   const rangeStart = zoned(from, "00:00", tz).toISOString();
   const rangeEnd = zoned(addDays(to, 1), "00:00", tz).toISOString();
   const [{ data: bookings }, { data: blocks }] = await Promise.all([
@@ -116,11 +125,12 @@ async function computeSlots(ctx: NonNullable<Awaited<ReturnType<typeof loadType>
     if (type.daily_limit && (perDay[d] ?? 0) >= type.daily_limit) continue;
     const wd = weekday(d);
     for (const w of windows ?? []) {
-      const applies = w.specific_date ? w.specific_date === d : w.weekday === wd;
+      const cal = (links ?? []).find((l) => l.window_id === w.id)?.calendar_id ?? calIds[0];
+      const own = ownDay.has(cal + "|" + d);
+      const applies = w.specific_date ? w.specific_date === d : (!own && w.weekday === wd);
       if (!applies) continue;
       if (w.valid_from && d < w.valid_from) continue;
       if (w.valid_until && d > w.valid_until) continue;
-      const cal = (links ?? []).find((l) => l.window_id === w.id)?.calendar_id ?? calIds[0];
       const wStart = zoned(d, w.start_time, tz).getTime();
       const wEnd = zoned(d, w.end_time, tz).getTime();
       for (let s = wStart; s + mins(type.duration_minutes) <= wEnd; s += mins(type.slot_interval_minutes || 30)) {
