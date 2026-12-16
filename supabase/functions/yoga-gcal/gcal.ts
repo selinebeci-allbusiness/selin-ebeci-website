@@ -1,9 +1,11 @@
 // Google Calendar for Yoga with Selin: booking confirmations go out as Google Calendar invites from the
-// "Yoga with Selin" calendar in Selin's Google account (hello@selinebeci.com), connected once with yoga-gcal.
+// Google account hello@selinebeci.com: the "Yoga with Selin" calendar if it was connected with yoga-gcal, otherwise
+// the main calendar through the Google connection the hypnotherapy bookings already use (public.google_connections).
 // Needs the GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET secrets. Kept the same in yoga-emails and yoga-gcal.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false }, db: { schema: "yoga" } });
+const pub = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 export const SCOPE = "https://www.googleapis.com/auth/calendar.app.created";
 export const REDIRECT = Deno.env.get("SUPABASE_URL")! + "/functions/v1/yoga-gcal";
 const API = "https://www.googleapis.com/calendar/v3";
@@ -37,7 +39,10 @@ export async function gapi(access: string, method: string, path: string, body?: 
 
 /** null when Google Calendar isn't connected yet (then the booking email is sent instead). */
 export async function ready() {
+  if (!Deno.env.get("GOOGLE_CLIENT_ID")) return null;
   const c = await connection();
-  if (!c?.refresh_token || !c.calendar_id || !Deno.env.get("GOOGLE_CLIENT_ID")) return null;
-  return { access: await token(c.refresh_token), calendar: c.calendar_id };
+  if (c?.refresh_token && c.calendar_id) return { access: await token(c.refresh_token), calendar: c.calendar_id };
+  const { data: g } = await pub.from("google_connections").select("refresh_token").eq("email", "hello@selinebeci.com").maybeSingle();
+  if (!g?.refresh_token) return null;
+  return { access: await token(g.refresh_token), calendar: "primary" };
 }
