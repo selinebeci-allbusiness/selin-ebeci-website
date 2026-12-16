@@ -1,5 +1,6 @@
 // Sends Yoga with Selin's queued emails (yoga.email_outbox) from yoga@selinebeci.com (booking emails carry a private move/cancel link).
-// Same as Bloom Yoga Ballina's send-emails, in Selin Ebeci branding. Receipts include a Book your classes button.
+// Same as Bloom Yoga Ballina's send-emails, in Selin Ebeci branding. Receipts include a Book your classes button;
+// booking confirmations carry a calendar invitation (invite.ics).
 // Triggered by the database whenever an email is queued (and every 5 minutes for retries); it only sends what is queued.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -32,6 +33,32 @@ Questions? Just reply to this email. · <a href="${ACCOUNT}" style="color:${OLIV
 const row = (k: string, v: string) =>
   `<tr><td style="padding:6px 0;color:${MUTED};width:42%">${esc(k)}</td><td style="padding:6px 0;font-weight:600">${v}</td></tr>`;
 const table = (rows: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0;border-top:1px solid ${LINE};border-bottom:1px solid ${LINE}">${rows}</table>`;
+
+// A calendar invitation (.ics) for a booking, so it can be added to the student's calendar in one tap.
+const icsDate = (d: string) => new Date(d).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+const icsText = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+function invite(b: any, c: any, name: string, where: string, to: string, who: string) {
+  const lines = [
+    "BEGIN:VCALENDAR", "PRODID:-//Yoga with Selin//Bookings//EN", "VERSION:2.0", "CALSCALE:GREGORIAN", "METHOD:REQUEST",
+    "BEGIN:VEVENT",
+    `UID:yoga-booking-${b.id}@selinebeci.com`,
+    `DTSTAMP:${icsDate(new Date().toISOString())}`,
+    `DTSTART:${icsDate(c.starts_at)}`, `DTEND:${icsDate(c.ends_at)}`,
+    `SUMMARY:${icsText(name + " at Coorabell Hall")}`,
+    `LOCATION:${icsText(where)}`,
+    `DESCRIPTION:${icsText("Your yoga class with Selin. Please arrive 5 to 10 minutes early and bring a water bottle.\nChange or cancel: " + PAGE + "manage/?b=" + b.manage_token)}`,
+    `URL:${PAGE}manage/?b=${b.manage_token}`,
+    "ORGANIZER;CN=Yoga with Selin:mailto:yoga@selinebeci.com",
+    `ATTENDEE;CN=${icsText(who)};ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED;RSVP=FALSE:mailto:${to}`,
+    "STATUS:CONFIRMED", "SEQUENCE:0", "TRANSP:OPAQUE",
+    "BEGIN:VALARM", "TRIGGER:-PT2H", "ACTION:DISPLAY", `DESCRIPTION:${icsText(name + " at Coorabell Hall")}`, "END:VALARM",
+    "END:VEVENT", "END:VCALENDAR",
+  ];
+  // Lines longer than 75 characters are folded, as the calendar format asks.
+  const fold = (l: string) => l.length <= 75 ? l : l.match(/.{1,74}/g)!.map((x, i) => (i ? " " : "") + x).join("\r\n");
+  const body = lines.map(fold).join("\r\n") + "\r\n";
+  return { filename: "invite.ics", content: btoa(unescape(encodeURIComponent(body))), content_type: "text/calendar; charset=utf-8; method=REQUEST" };
+}
 
 async function receipt(o: any) {
   const { data: p } = await db.from("payments")
@@ -81,7 +108,10 @@ async function booking(o: any) {
     (b.paid_with === "intro_offer" ? "" : `<p style="font-size:13px;color:${MUTED}">Cancel 12 or more hours before the class and it goes back to your plan; later than that is a late cancel.</p>`) +
     `<p>With love,<br>Selin</p>`);
   const when = new Intl.DateTimeFormat("en-AU", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" }).format(new Date(c.starts_at));
-  return { to: st?.email, subject: `You're booked: ${name}, ${when} at ${time(c.starts_at)}`, html };
+  const where = (loc?.name ? loc.name + ", " : "") + (loc?.address || "565 Coolamon Scenic Drive, Coorabell NSW 2479");
+  const who = [st?.first_name].filter(Boolean).join(" ") || st?.email || "";
+  return { to: st?.email, subject: `You're booked: ${name}, ${when} at ${time(c.starts_at)}`, html,
+    attachments: st?.email ? [invite(b, c, name, where, st.email, who)] : undefined };
 }
 
 // When the 3 Classes for $45 is used up: the ways to keep coming, each opening the timetable with that plan ready.
@@ -159,7 +189,7 @@ Deno.serve(async () => {
       const r = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-        body: JSON.stringify({ from: FROM, to: [m.to], reply_to: REPLY_TO, subject: m.subject, html: m.html }),
+        body: JSON.stringify({ from: FROM, to: [m.to], reply_to: REPLY_TO, subject: m.subject, html: m.html, attachments: m.attachments }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j?.message || "Resend " + r.status);
