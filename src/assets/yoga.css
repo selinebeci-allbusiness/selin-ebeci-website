@@ -187,3 +187,14 @@ html.free-only .yt #opts { display: none; }
 /* Weekly plans: cancel anytime, no contracts. */
 .offer-card .offer-ties { font-size: 14px; opacity: .85; }
 .yt .opt .opt-free { display: block; margin-top: 4px; font-size: 13px; opacity: .8; }
+
+/* Paid options: the mobile is asked right above the payment form instead (yoga-pay.js). */
+#form.paid #guestFields .field:not(.gf-id), #form.paid #guestFields.only-phone { display: none; }
+.pay-mobile { margin: 8px 0 12px; }
+.pay-mobile .field { display: block; margin: 0; }
+.pay-mobile .field span { display: block; font-size: 15px; font-weight: 600; color: var(--ink, #2b2b2b); margin-bottom: 6px; }
+.pay-mobile .req { color: #b4532a; }
+.pay-mobile input { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 12px; border-radius: 10px 0; border: 1px solid var(--line, #d8d2c8); background: var(--card, #fff); color: var(--ink, #2b2b2b); }
+.pay-mobile-hint { margin: 6px 0 0; font-size: 14px; color: var(--soft, #6b6b6b); min-height: 1em; }
+.pay-mobile-hint.err { color: #b4532a; }
+.pay-wait { min-height: 0 !important; }

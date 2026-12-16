@@ -14,7 +14,7 @@ from pathlib import Path
 
 CSS_VER = hashlib.md5((Path(__file__).parent / "src/assets/styles.css").read_bytes()).hexdigest()[:8]
 JS_VER = hashlib.md5((Path(__file__).parent / "src/assets/booking.js").read_bytes()).hexdigest()[:8]
-YOGA_VER = hashlib.md5(b"".join((Path(__file__).parent / "src/assets" / n).read_bytes() for n in ("yoga.css", "yoga.js", "yoga-login.js"))).hexdigest()[:8]
+YOGA_VER = hashlib.md5(b"".join((Path(__file__).parent / "src/assets" / n).read_bytes() for n in ("yoga.css", "yoga.js", "yoga-login.js", "yoga-pay.js"))).hexdigest()[:8]
 SESSIONS_JS_VER = hashlib.md5((Path(__file__).parent / "src/assets/book-sessions.js").read_bytes()).hexdigest()[:8]
 
 ROOT = Path(__file__).parent
@@ -237,7 +237,7 @@ def main():
         m = re.match(r"\s*<!--\s*(\{.*?\})\s*-->\s*", raw, re.S)
         meta = json.loads(m.group(1)); body = fill(raw[m.end():])
         html = layout(meta, body).replace('src="/assets/booking.js"', f'src="/assets/booking.js?v={JS_VER}"')
-        for n in ("yoga.css", "yoga.js", "yoga-login.js"):
+        for n in ("yoga.css", "yoga.js", "yoga-login.js", "yoga-pay.js"):
             html = html.replace(f'/assets/{n}"', f'/assets/{n}?v={YOGA_VER}"')
         html = html.replace('src="/assets/book-sessions.js"', f'src="/assets/book-sessions.js?v={SESSIONS_JS_VER}"')
         if PREVIEW:

@@ -55,8 +55,9 @@ function paintWho() {
     document.querySelectorAll('#guestFields .gf-id').forEach(el => el.hidden = haveId);
     $('guestFields').hidden = haveId && !needPhone;
     $('guestFields').dataset.needPhone = needPhone ? '1' : '';
+    $('guestFields').classList.toggle('only-phone', haveId);
   } else if (freeNow()) {
-    $('guestFields').dataset.needPhone = ''; document.querySelectorAll('#guestFields .gf-id').forEach(el => el.hidden = false);
+    $('guestFields').dataset.needPhone = ''; $('guestFields').classList.remove('only-phone'); document.querySelectorAll('#guestFields .gf-id').forEach(el => el.hidden = false);
     /* First Class Free: no password and no account. Just name, email and mobile, then book.
        The booking is saved to their email, so My Account shows it if they log in with that email later. */
     box.className = 'who out'; box.innerHTML = '';
@@ -69,7 +70,7 @@ function paintWho() {
       <button class="google" id="cgoogle" type="button">${GOOGLE_ICON}<span id="cGoogleLabel">Continue with Google</span></button></div>
       <div class="or big">or</div>`;
     $('cguest').hidden = true; $('cacct').hidden = false; $('guestFields').hidden = true;
-    $('guestFields').dataset.needPhone = ''; document.querySelectorAll('#guestFields .gf-id').forEach(el => el.hidden = false);
+    $('guestFields').dataset.needPhone = ''; $('guestFields').classList.remove('only-phone'); document.querySelectorAll('#guestFields .gf-id').forEach(el => el.hidden = false);
     setCMode(cmode);
   }
 }

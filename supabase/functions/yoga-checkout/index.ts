@@ -73,6 +73,7 @@ async function createOffer(req: Request, b: any) {
   }
   const user = await userFor(req);
   const student = await studentFor(user, b.name || "", b.email || "", b.phone || "");
+  if (!student.phone) return json({ error: "PHONE_REQUIRED" }, 400); // asked above the payment form on the site
   if (slug === "3-for-45") {
     const { data: open } = await db.rpc("three_for_45_offer_open", { p_student_id: student.id });
     if (!open) return json({ error: "OFFER_CLOSED" }, 400);
@@ -102,7 +103,6 @@ async function createOffer(req: Request, b: any) {
         : "3 classes with Selin at Coorabell Hall. Never expires." } } } },
     metadata, payment_intent_data: { metadata, description: `${prod.name} \u2013 Yoga with Selin, Coorabell Hall` },
     payment_method_types: { 0: "card" }, // card fields show straight away (Apple Pay / Google Pay still offered)
-    phone_number_collection: student.phone ? undefined : { enabled: "true" }, // no mobile yet (e.g. a Google account): ask on the payment form
     ui_mode: "embedded_page", redirect_on_completion: "if_required",
     return_url: ret.toString() + "?paid={CHECKOUT_SESSION_ID}",
     expires_at: Math.floor(Date.now() / 1000) + 30 * 60, locale: "en",
@@ -137,6 +137,7 @@ async function create(req: Request, b: any) {
     if (!student) return json({ error: "NO_STUDENT" }, 400);
   }
   student ??= await studentFor(admin ? null : user, b.name || "", b.email || "", b.phone || "");
+  if (!admin && !student.phone) return json({ error: "PHONE_REQUIRED" }, 400); // asked above the payment form on the site
   const { data: dup } = await db.from("class_bookings").select("id").eq("session_id", cls.id).eq("student_id", student.id)
     .in("status", ["booked", "attended"]).limit(1);
   if (dup?.length) return json({ error: "ALREADY_BOOKED" }, 400);
@@ -184,7 +185,6 @@ async function create(req: Request, b: any) {
     } } },
     metadata,
     payment_method_types: { 0: "card" }, // card fields show straight away (Apple Pay / Google Pay still offered)
-    phone_number_collection: student.phone ? undefined : { enabled: "true" }, // no mobile yet (e.g. a Google account): ask on the payment form
     ui_mode: "embedded_page",
     redirect_on_completion: "if_required",
     return_url: ret.toString() + "?paid={CHECKOUT_SESSION_ID}",
@@ -284,6 +284,18 @@ async function planCancel(req: Request, b: any, cancel: boolean) {
   return json({ status: cancel ? "cancelled" : "kept", ends_at: endsAt, canceled_classes: data?.canceled_classes ?? 0 });
 }
 
+// POST {action:"phone", checkout_id, phone}: the student changed the mobile above the payment form after it opened.
+async function setPhone(b: any) {
+  const phone = String(b.phone || "").trim(), d = phone.replace(/\D/g, "");
+  if (!/^cs_\w+$/.test(b.checkout_id || "") || d.length < 8 || d.length > 15) return json({ error: "BAD_INPUT" }, 400);
+  const cs = await stripe("GET", "checkout/sessions/" + b.checkout_id);
+  const id = cs.metadata?.student_id || cs.client_reference_id;
+  if (cs.status !== "open" || !id) return json({ error: "BAD_ID" }, 400);
+  await db.from("students").update({ phone }).eq("id", id);
+  if (cs.customer) await stripe("POST", "customers/" + cs.customer, { phone }).catch(() => {});
+  return json({ ok: true });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -310,6 +322,7 @@ Deno.serve(async (req) => {
       }
       return json({ status: r?.status || "unknown" });
     }
+    if (b.action === "phone") return await setPhone(b);
     if (b.action === "create") return await create(req, b);
     if (b.action === "upgrade") return await upgrade(req, b);
     if (b.action === "cancel_plan" || b.action === "keep_plan") return await planCancel(req, b, b.action === "cancel_plan");

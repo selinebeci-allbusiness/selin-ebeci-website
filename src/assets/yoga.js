@@ -296,6 +296,7 @@ function total() {
     : p.price_cents ? money(p.price_cents) + (p.billing_interval ? ' a ' + p.billing_interval : '') : 'Free';
   $('fpay').textContent = p.upgrade ? 'Switch to Unlimited and book' : p.own ? 'Book this class' : p.price_cents ? 'Continue to payment' : 'Confirm my free class';
   $('upnote').hidden = !p.upgrade;
+  $('form').classList.toggle('paid', !!p.price_cents && !p.own && !p.upgrade);
   if (p.upgrade) $('upnote').innerHTML = `<b>Your plan will change to Unlimited.</b> We'll charge ${esc(money(p.price_cents))} today to the card on your plan, for the difference this week. From your next renewal you'll pay ${esc(money(p.to))} a week instead of ${esc(money(p.from))}, and you can come to as many classes as you like.`;
   localCheck();
 }
@@ -358,8 +359,9 @@ document.addEventListener('click', e => {
 $('form').addEventListener('submit', e => {
   e.preventDefault();
   const name = $('fname').value.trim(), email = $('femail').value.trim();
+  const choice0 = document.querySelector('input[name=opt]:checked')?.value;
   if (!name || !/^\S+@\S+\.\S+$/.test(email)) { $('ferr').textContent = 'Please add your name and a valid email.'; return; }
-  if ($('guestFields').dataset.needPhone && !$('guestFields').hidden && $('fphone').value.trim().replace(/\D/g, '').length < 8) { $('ferr').textContent = 'Please add your mobile number.'; $('fphone').focus(); return; }
+  if (choice0 === 'first-class-free' && !$('guestFields').hidden && $('guestFields').dataset.needPhone && $('fphone').value.trim().replace(/\D/g, '').length < 8) { $('ferr').textContent = 'Please add your mobile number.'; $('fphone').focus(); return; }
   $('ferr').textContent = '';
   const choice = document.querySelector('input[name=opt]:checked')?.value;
   if (choice === 'first-class-free') {
@@ -373,6 +375,7 @@ $('form').addEventListener('submit', e => {
 
 /* Paid options: Stripe's payment form opens inside the booking window (Embedded Checkout). */
 const PAY_ERRORS = {
+  PHONE_REQUIRED: 'Please add your mobile number.',
   CLASS_FULL: 'Sorry, this class has just filled up. Please pick another time.',
   TOO_FAR_AHEAD: 'Bookings open one month before the class. Please pick an earlier class.',
   CLASS_UNAVAILABLE: 'Sorry, this class can no longer be booked. Please pick another time.',
@@ -391,25 +394,30 @@ function closePay() {
   if (embedded) { embedded.destroy(); embedded = null; }
   $('paybox').hidden = true; $('form').hidden = false;
 }
-async function payWithStripe(product, name, email, phone) {
+function payWithStripe(product, name, email, phone) {
   if (!live) { $('ferr').textContent = 'Bookings are not available right now. Please try again soon.'; return; }
-  $('fpay').disabled = true; $('fpay').textContent = 'Opening secure payment…';
-  try {
-    const token = (await window.yogaAccessToken?.()) || SB_KEY;
-    const [r] = await Promise.all([fetch(SB_URL + '/functions/v1/yoga-checkout', {method: 'POST',
-      headers: {apikey: SB_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
-      body: JSON.stringify({action: 'create', session_id: current.id, product, name, email, phone, return_url: location.href.split(/[?#]/)[0]})}), loadStripe()]);
-    const body = await r.json().catch(() => ({}));
-    if (!r.ok || !body.client_secret) throw new Error(body.error || 'ERROR');
-    const stripe = Stripe(body.publishable_key);
-    const make = (stripe.createEmbeddedCheckoutPage || stripe.initEmbeddedCheckout).bind(stripe);
-    if (embedded) embedded.destroy();
-    embedded = await make({fetchClientSecret: async () => body.client_secret, onComplete: () => paid(body.checkout_id)});
-    $('form').hidden = true; $('paybox').hidden = false;
-    embedded.mount('#stripeCheckout');
-  } catch (err) {
-    $('ferr').textContent = PAY_ERRORS[err.message] || 'Something went wrong and you have not been charged. Please try again.';
-  } finally { $('fpay').disabled = false; total(); }
+  if (embedded) { embedded.destroy(); embedded = null; }
+  $('stripeCheckout').innerHTML = '';
+  $('form').hidden = true; $('paybox').hidden = false;
+  /* Mobile is asked right above the payment form, and the form opens once it is filled in. */
+  yogaPayGate({mount: $('stripeCheckout'), phone: phone || window.yogaPhone || '',
+    open: async mobile => {
+      const token = (await window.yogaAccessToken?.()) || SB_KEY;
+      const [r] = await Promise.all([fetch(SB_URL + '/functions/v1/yoga-checkout', {method: 'POST',
+        headers: {apikey: SB_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
+        body: JSON.stringify({action: 'create', session_id: current.id, product, name, email, phone: mobile, return_url: location.href.split(/[?#]/)[0]})}), loadStripe()]);
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok || !body.client_secret) throw new Error(PAY_ERRORS[body.error] || 'Something went wrong and you have not been charged. Please try again.');
+      window.yogaPhone = mobile;
+      const stripe = Stripe(body.publishable_key);
+      const make = (stripe.createEmbeddedCheckoutPage || stripe.initEmbeddedCheckout).bind(stripe);
+      embedded = await make({fetchClientSecret: async () => body.client_secret, onComplete: () => paid(body.checkout_id)});
+      embedded.mount('#stripeCheckout');
+      return body.checkout_id;
+    },
+    save: (id, mobile) => fetch(SB_URL + '/functions/v1/yoga-checkout', {method: 'POST',
+      headers: {apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json'},
+      body: JSON.stringify({action: 'phone', checkout_id: id, phone: mobile})}).then(() => { window.yogaPhone = mobile; })});
 }
 async function paid(id) {
   if (embedded) { embedded.destroy(); embedded = null; }

@@ -1,6 +1,7 @@
 <!-- {"title":"3 Class Pass for $45 · Yoga with Selin","description":"A thank-you offer after your First Class Free at Coorabell Hall: 3 classes for $45.","path":"/yoga/three-for-45","hidden":true,"footer":"yoga"} -->
 
 <link rel="stylesheet" href="/assets/yoga.css">
+<script src="/assets/yoga-pay.js"></script>
 
 <section class="page-hero yoga-hero">
   <div class="wrap">
@@ -60,7 +61,7 @@ function paint() {
   $('oWho').hidden = !u; $('oAcct').hidden = !!u;
   if (u) $('oWhoName').textContent = nameOf(u) || u.email;
   /* Logged in (e.g. with Google) without a mobile on file: ask for it here. */
-  $('oMobWrap').hidden = !u || !!(u.user_metadata?.phone || knownPhone);
+  $('oMobWrap').hidden = true;
   document.querySelectorAll('[data-up]').forEach(x => x.hidden = mode !== 'up');
   $('oHead').textContent = mode === 'up' ? 'Create your account to keep your pass and book your classes.' : 'Log in to your account.';
   $('oGoogleLabel').textContent = mode === 'up' ? 'Create account with Google' : 'Log in with Google';
@@ -101,21 +102,28 @@ $('offerForm').addEventListener('submit', async e => {
     if (!session) { $('oPay').textContent = 'One moment…'; await signIn(); paint(); }
   } catch (err) { $('oErr').textContent = err.message; $('oPay').disabled = false; busy = false; paint(); return; }
   const u = session.user, name = nameOf(u) || $('oName').value.trim() || u.email, email = u.email;
-  const phone = u.user_metadata?.phone || knownPhone || $('oMob').value.trim() || $('oPhone').value.trim();
-  if (!$('oMobWrap').hidden && $('oMob').value.trim().replace(/\D/g, '').length < 8) { $('oErr').textContent = 'Please add your mobile number.'; $('oPay').disabled = false; busy = false; $('oMob').focus(); return; }
-  $('oPay').textContent = 'Opening secure payment…';
-  try {
-    const token = session?.access_token || SB_KEY;
-    const [r] = await Promise.all([fetch(SB_URL + '/functions/v1/yoga-checkout', {method: 'POST',
-      headers: {apikey: SB_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
-      body: JSON.stringify({action: 'create', product: '3-for-45', name, email, phone, return_url: location.href.split(/[?#]/)[0]})}), loadStripe()]);
-    const body = await r.json().catch(() => ({}));
-    if (!r.ok || !body.client_secret) throw new Error(body.error || 'ERROR');
-    const stripe = Stripe(body.publishable_key);
-    embedded = await (stripe.createEmbeddedCheckoutPage || stripe.initEmbeddedCheckout).bind(stripe)({fetchClientSecret: async () => body.client_secret, onComplete: () => done(body.checkout_id)});
-    $('offerForm').hidden = true; $('oPaybox').hidden = false; embedded.mount('#oStripe'); $('oPaybox').scrollIntoView({behavior: 'smooth', block: 'start'});
-  } catch (err) { $('oErr').textContent = ERR[err.message] || 'Something went wrong and you have not been charged. Please try again.'; }
-  finally { $('oPay').disabled = false; busy = false; paint(); }
+  const phone = knownPhone || u.user_metadata?.phone || $('oPhone').value.trim();
+  if (embedded) embedded.destroy(); embedded = null; $('oStripe').innerHTML = '';
+  $('offerForm').hidden = true; $('oPaybox').hidden = false; $('oPaybox').scrollIntoView({behavior: 'smooth', block: 'start'});
+  $('oPay').disabled = false; busy = false; paint();
+  /* Mobile is asked right above the payment form, and the form opens once it is filled in. */
+  yogaPayGate({mount: $('oStripe'), phone,
+    open: async mobile => {
+      const token = session?.access_token || SB_KEY;
+      const [r] = await Promise.all([fetch(SB_URL + '/functions/v1/yoga-checkout', {method: 'POST',
+        headers: {apikey: SB_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
+        body: JSON.stringify({action: 'create', product: '3-for-45', name, email, phone: mobile, return_url: location.href.split(/[?#]/)[0]})}), loadStripe()]);
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok || !body.client_secret) throw new Error(ERR[body.error] || 'Something went wrong and you have not been charged. Please try again.');
+      knownPhone = mobile;
+      const stripe = Stripe(body.publishable_key);
+      embedded = await (stripe.createEmbeddedCheckoutPage || stripe.initEmbeddedCheckout).bind(stripe)({fetchClientSecret: async () => body.client_secret, onComplete: () => done(body.checkout_id)});
+      embedded.mount('#oStripe');
+      return body.checkout_id;
+    },
+    save: (id, mobile) => fetch(SB_URL + '/functions/v1/yoga-checkout', {method: 'POST',
+      headers: {apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json'},
+      body: JSON.stringify({action: 'phone', checkout_id: id, phone: mobile})}).then(() => { knownPhone = mobile; })});
 });
 $('oBack').addEventListener('click', () => { if (embedded) embedded.destroy(); embedded = null; $('oPaybox').hidden = true; $('offerForm').hidden = false; });
 async function done(id) {
