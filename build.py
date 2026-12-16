@@ -38,6 +38,10 @@ NAV = [("About Selin", "/about"), ("The Method", "/method"), ("Packages", "/pack
        ("Speaking", "/speaking"), ("Blog", "/blog"), ("Free Guide", "/free-guide"),
        ("Yoga at Coorabell", "/yoga")]
 
+YOGA_NAV = [("About Selin", "/yoga/about"), ("Pricing", "/yoga/#plans"), ("Timetable", "/yoga/#classes"),
+            ("Get in Touch", "/yoga/contact"), ("Join the Waitlist", "/yoga/#yoga-updates"), ("Member Login", "/yoga/#login"),
+            ("Book a First Class Free", "/yoga/?offer=free#classes")]
+
 ICON = {
     "pin": '<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
     "globe": '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
@@ -51,12 +55,18 @@ def icon(name):
 
 
 def header(current, minimal=False, yoga=False):
-    # Yoga at Coorabell pages (/yoga and everything under it): no hypnotherapy menu, just the name, linking to /yoga.
+    # Yoga at Coorabell pages (/yoga and everything under it): the yoga menu (like Bloom Yoga Ballina's), no hypnotherapy links.
     if yoga:
-        return '''<header class="site-header minimal yoga-header">
+        links = []
+        for label, href in YOGA_NAV:
+            cls = ' class="nav-cta" data-yt-mode="free"' if "offer=free" in href else (' class="nav-login" data-yt-login' if href.endswith("#login") else "")
+            cur = ' aria-current="page"' if href.rstrip("/") == current.rstrip("/") else ""
+            links.append(f'<a href="{href}"{cls}{cur}>{label}</a>')
+        return f'''<header class="site-header yoga-header">
   <a class="name-left" href="/yoga/" aria-label="Yoga with Selin, home"><img src="/assets/brand/selin.svg" alt="Selin" width="1017" height="672"></a>
-  <span></span>
+  <nav class="nav" id="site-nav" aria-label="Main">{"".join(links)}</nav>
   <a class="name-right" href="/yoga/" tabindex="-1" aria-hidden="true"><img src="/assets/brand/ebeci.svg" alt="" width="1017" height="672"></a>
+  <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav"><span></span><span></span><span class="visually-hidden">Menu</span></button>
 </header>'''
     if minimal:
         return '''<header class="site-header minimal">
@@ -111,6 +121,7 @@ YOGA_FOOTER = f'''<footer class="site-footer yoga-footer"><div class="footer-inn
   <div class="f-legal">
     <p class="f-copy">&copy; <span id="f-year">{date.today().year}</span> Yoga with Selin</p>
     <a href="/yoga/?offer=free#classes">Book a First Class Free</a>
+    <a href="/yoga/contact">Get in Touch</a>
     <a href="/yoga/account/">My Account</a>
   </div>
 </div></footer>'''

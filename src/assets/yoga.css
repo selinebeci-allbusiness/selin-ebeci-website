@@ -148,3 +148,38 @@ html.free-only .yt #opts { display: none; }
 @media (max-width: 900px) { .page-hero.yoga-hero h1 { font-size: min(9vw, 3.4rem); } }
 /* Hero: Selin teaching a group class (landscape photo, shown whole). */
 .page-hero.yoga-hero img.yoga-hero-class { aspect-ratio: 1537/1023; width: 100%; max-height: none; object-fit: cover; }
+
+/* About Selin (/yoga/about) */
+.yoga-meet-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 56px; align-items: start; }
+.ym-portrait { display: block; width: 100%; aspect-ratio: 4/5; object-fit: cover; border-radius: var(--leaf, 18px 0); }
+.ym-training { margin-top: 44px; }
+.ym-training h3 { margin: 26px 0 8px; font-size: 17px; }
+.ym-training ul { margin: 0; padding-left: 1.1em; display: grid; gap: 6px; font-size: 16px; line-height: 1.5; }
+.ym-story { display: grid; gap: 18px; }
+.ym-story h1 { margin: 0; }
+.ym-story p { margin: 0; max-width: 36em; }
+.ym-wide { width: 100%; aspect-ratio: 3/2; object-fit: cover; border-radius: var(--leaf, 18px 0); margin-top: 8px; }
+.ym-square { width: 100%; aspect-ratio: 1/1; object-fit: cover; object-position: 50% 60%; border-radius: var(--leaf, 18px 0); }
+.ym-sign { font-size: 22px; } .ym-sign span { font-size: 16px; opacity: .8; }
+.ym-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ym-pair img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 12px 0; }
+.ym-caption { font-size: 14px; font-style: italic; opacity: .8; }
+
+/* Get in Touch (/yoga/contact) */
+.yoga-contact-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 56px; align-items: start; }
+.yoga-contact h1 { margin: 6px 0 14px; }
+.yc-policy { font-size: 14.5px; opacity: .85; }
+.yc-form { display: grid; gap: 16px; margin-top: 20px; background: rgba(255,255,255,.7); border-radius: 18px 0; padding: 26px 24px; }
+.yc-form label { display: grid; gap: 6px; font-weight: 600; font-size: 15px; }
+.yc-form input, .yc-form select, .yc-form textarea { font: inherit; font-weight: 400; padding: 11px 12px; border: 1px solid rgba(77,73,83,.25); border-radius: 10px 0; background: #fff; color: inherit; }
+.yc-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.yc-form .opt { font-weight: 400; opacity: .7; }
+.yc-hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.yc-err { color: #9b3b2e; margin: 0; min-height: 0; }
+.yc-form .btn { justify-self: start; }
+.yc-done { margin-top: 20px; background: rgba(255,255,255,.7); border-radius: 18px 0; padding: 26px 24px; }
+.yc-side { display: grid; gap: 18px; }
+.yc-card { display: grid; gap: 10px; background: rgba(255,255,255,.7); border-radius: 18px 0; padding: 26px 24px; }
+.yc-card h2 { margin: 0 0 6px; font-size: 26px; }
+.yc-map { display: block; width: 100%; height: 360px; border: 0; border-radius: 18px 0; filter: grayscale(1) contrast(1.05); }
+@media (max-width: 860px) { .yoga-meet-grid, .yoga-contact-grid, .yc-row { grid-template-columns: 1fr; } .yoga-meet-grid { gap: 36px; } }

@@ -705,3 +705,12 @@ blockquote.definition cite { font-family: var(--body); font-style: normal; font-
   .bs-hero { grid-template-columns: minmax(0, 1fr); }
   .bs-portrait { display: none; }
 }
+
+/* Yoga at Coorabell pages: their own menu (like Bloom Yoga Ballina's), a little tighter so it fits on one line. */
+.yoga-header .nav { gap: 22px; font-size: 14.5px; }
+.yoga-header .nav a { white-space: nowrap; }
+.yoga-header .nav a.nav-login { padding: 6px 14px; border: 1px solid rgba(77,73,83,.36); border-radius: 999px; }
+.yoga-header .nav a.nav-cta { padding: 12px 18px; font-size: 12px; }
+@media (max-width: 1320px) { .yoga-header .nav { gap: 16px; font-size: 13.5px; } .yoga-header .nav a.nav-cta { padding: 11px 14px; font-size: 11px; letter-spacing: .08em; } }
+@media (max-width: 1240px) { .yoga-header .nav a.nav-login { border: 0; border-bottom: 1px solid rgba(77,73,83,.1); border-radius: 0; padding: 14px 0; }
+  .yoga-header .nav a.nav-cta { margin-top: 14px; text-align: center; padding: 14px 18px; } }

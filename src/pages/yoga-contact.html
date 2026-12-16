@@ -1,0 +1,76 @@
+<!-- {"title":"Get in Touch · Yoga with Selin at Coorabell Hall","description":"Questions about yoga with Selin at Coorabell Hall? Send Selin a message and she will get back to you soon.","path":"/yoga/contact","footer":"yoga"} -->
+
+<link rel="stylesheet" href="/assets/yoga.css">
+
+<section class="section yoga-contact">
+  <div class="wrap yoga-contact-grid">
+    <div>
+      <span class="label">Get in Touch</span>
+      <h1>We would love to hear from you.</h1>
+      <p>Have a question about classes, plans or what to bring? Send Selin a message and she will get back to you soon.</p>
+      <p class="yc-policy">My contact details are provided solely to answer questions about my yoga classes and booking-related inquiries. This contact page is for my yoga students only. Unsolicited messages, including sales offers or unrelated inquiries are not welcome; as a matter of ethical policy, I never engage with such requests when they come through my website, without exception.</p>
+      <form id="yc" class="yc-form" novalidate>
+        <input type="text" name="website" id="ycWebsite" tabindex="-1" autocomplete="off" aria-hidden="true" class="yc-hp">
+        <div class="yc-row">
+          <label>First name<input id="ycFirst" autocomplete="given-name" required></label>
+          <label>Last name<input id="ycLast" autocomplete="family-name" required></label>
+        </div>
+        <div class="yc-row">
+          <label>Email<input id="ycEmail" type="email" autocomplete="email" required></label>
+          <label>Phone <span class="opt">(optional)</span><input id="ycPhone" type="tel" autocomplete="tel"></label>
+        </div>
+        <label>How did you find us?
+          <select id="ycFound" required>
+            <option value="" selected disabled>Please choose one</option>
+            <option>Instagram</option><option>Facebook</option><option>Google search</option><option>Google Maps</option>
+            <option>A friend or family member</option><option>Walked or drove past</option><option>Flyer or poster</option>
+            <option>Local event or market</option><option>Other</option>
+          </select>
+        </label>
+        <label>Message<textarea id="ycMsg" rows="6" required></textarea></label>
+        <p class="yc-err" id="ycErr" role="alert"></p>
+        <button class="btn" id="ycSend" type="submit">Send Message</button>
+      </form>
+      <div class="yc-done" id="ycDone" hidden>
+        <h2>Thank you, your message is on its way.</h2>
+        <p>Selin will get back to you soon. In the meantime, you're welcome to <a href="/yoga/?offer=free#classes">book your first class for free</a>.</p>
+      </div>
+    </div>
+    <div class="yc-side">
+      <div class="yc-card">
+        <h2>Contact details</h2>
+        <a href="https://www.google.com/maps/search/?api=1&amp;query=Coorabell+Hall+565+Coolamon+Scenic+Drive+Coorabell+NSW+2479" target="_blank" rel="noopener">Coorabell Hall, 565 Coolamon Scenic Drive, Coorabell NSW 2479</a>
+        <a href="/yoga/">www.selinebeci.com/yoga</a>
+        <a href="mailto:yoga@selinebeci.com">yoga@selinebeci.com</a>
+        <a href="https://www.instagram.com/selinonthemat/" target="_blank" rel="noopener">@selinonthemat</a>
+      </div>
+      <iframe class="yc-map" src="https://www.google.com/maps?q=Coorabell+Hall+565+Coolamon+Scenic+Drive+Coorabell+NSW+2479&amp;output=embed" title="Map showing Coorabell Hall, 565 Coolamon Scenic Drive, Coorabell NSW 2479" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+      <p><a href="https://www.google.com/maps/dir/?api=1&amp;destination=Coorabell+Hall+565+Coolamon+Scenic+Drive+Coorabell+NSW+2479" target="_blank" rel="noopener">Get directions</a></p>
+    </div>
+  </div>
+</section>
+
+<script>
+/* Sends the message to yoga@selinebeci.com (through the yoga-contact function); replies go straight to the sender. */
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  $('yc').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var d = { first_name: $('ycFirst').value.trim(), last_name: $('ycLast').value.trim(), email: $('ycEmail').value.trim(),
+      phone: $('ycPhone').value.trim(), found: $('ycFound').value, message: $('ycMsg').value.trim(), website: $('ycWebsite').value };
+    if (!d.first_name || !d.last_name || !/^\S+@\S+\.\S+$/.test(d.email) || !d.found || !d.message) {
+      $('ycErr').textContent = 'Please fill in your name, a valid email, how you found us and your message.'; return;
+    }
+    $('ycErr').textContent = ''; $('ycSend').disabled = true; $('ycSend').textContent = 'Sending…';
+    try {
+      var r = await fetch('https://tcglzmwtmkylvhrxxosg.supabase.co/functions/v1/yoga-contact', { method: 'POST',
+        headers: { apikey: 'sb_publishable_RHOEkqHvd8CshT8TGewO9Q_Av9JtgDG', 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
+      if (!r.ok) throw new Error();
+      $('yc').hidden = true; $('ycDone').hidden = false; $('ycDone').scrollIntoView({ block: 'center' });
+    } catch (err) {
+      $('ycErr').innerHTML = 'Sorry, your message could not be sent. Please email <a href="mailto:yoga@selinebeci.com">yoga@selinebeci.com</a>.';
+      $('ycSend').disabled = false; $('ycSend').textContent = 'Send Message';
+    }
+  });
+})();
+</script>
