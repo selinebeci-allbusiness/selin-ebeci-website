@@ -38,7 +38,7 @@ NAV = [("About Selin", "/about"), ("The Method", "/method"), ("Packages", "/pack
        ("Speaking", "/speaking"), ("Blog", "/blog"), ("Free Guide", "/free-guide"),
        ("Yoga at Coorabell", "/yoga")]
 
-YOGA_NAV = [("About Selin", "/yoga/about"), ("Pricing", "/yoga/#plans"), ("Timetable", "/yoga/#classes"),
+YOGA_NAV = [("About Selin", "/yoga/about"), ("Pricing", "/yoga/#plans"), ("Holiday Pass", "/yoga/holiday-pass"), ("Timetable", "/yoga/#classes"),
             ("Get in Touch", "/yoga/contact"), ("Join the Waitlist", "/yoga/#yoga-updates"), ("Member Login", "/yoga/#login"),
             ("Book a First Class Free", "/yoga/?offer=free#classes")]
 

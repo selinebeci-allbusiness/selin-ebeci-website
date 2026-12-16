@@ -62,6 +62,7 @@ export async function fulfill(sessionId: string) {
   const { data, error } = await db.rpc("stripe_fulfill_checkout", {
     p: {
       student_id: md.student_id, product_id: md.product_id, class_session_id: md.class_session_id || null,
+      start_date: md.start_date || null, // holiday pass bought on its own: the first day they chose
       source: md.source === "admin" ? "admin" : "web",
       checkout_session_id: cs.id,
       payment_intent_id: typeof cs.payment_intent === "string" ? cs.payment_intent : cs.payment_intent?.id ?? null,

@@ -1,0 +1,200 @@
+<!-- {"title":"Holiday Pass · Yoga with Selin at Coorabell Hall","description":"Visiting the Byron hinterland? Unlimited yoga at Coorabell Hall for one week ($60) or two weeks ($100), or join a single class with a Drop In.","path":"/yoga/holiday-pass","footer":"yoga"} -->
+
+<link rel="stylesheet" href="/assets/yoga.css">
+
+<section class="page-hero yoga-hero">
+  <div class="wrap">
+    <div>
+      <span class="label">Holiday Pass</span>
+      <h1>Visiting the hinterland? Bring your practice with you.</h1>
+      <p class="lead">Whether you're here for a long weekend or a week in the Byron hinterland, you're welcome on the mat at Coorabell Hall. Every level welcome, and Selin there to guide you.</p>
+      <p><strong>All abilities and levels welcome!</strong></p>
+    </div>
+    <img class="yoga-hero-class" src="/assets/img/yoga/selin-teaching-class.webp" alt="Selin leading a full class in triangle pose, students of all ages reaching up beside their mats and cork blocks" width="1537" height="1023">
+  </div>
+</section>
+
+<section class="section band" id="passes">
+  <div class="wrap">
+    <div class="offer-cards">
+      <article class="offer-card">
+        <h3>Drop In</h3>
+        <p><strong>$30</strong></p>
+        <p>One class, whenever suits you. Perfect for a short stay.</p>
+        <a class="btn ghost" href="/yoga/?offer=holiday#classes">Book a Drop In</a>
+      </article>
+      <article class="offer-card">
+        <p class="offer-ties" style="margin:0 0 6px;font-weight:700;letter-spacing:.08em;text-transform:uppercase">Recommended</p>
+        <h3>1 Week Unlimited Pass</h3>
+        <p><strong>$60</strong></p>
+        <p>One week of unlimited yoga. Come to as many classes as you like while you're in town.</p>
+        <a class="btn" href="#buy" data-pass="holiday-1-week">Get the 1 Week Pass</a>
+      </article>
+      <article class="offer-card">
+        <h3>2 Week Unlimited Pass</h3>
+        <p><strong>$100</strong></p>
+        <p>Two weeks of unlimited yoga, for a longer stay in the hinterland.</p>
+        <a class="btn ghost" href="#buy" data-pass="holiday-2-week">Get the 2 Week Pass</a>
+      </article>
+    </div>
+    <p class="center yoga-note">Prices in AUD. Buy your pass here, then book your classes on the timetable. Classes on Tuesdays at 5:30pm, Thursdays at 7:30am and Saturdays at 10am at Coorabell Hall, 565 Coolamon Scenic Drive, Coorabell.</p>
+    <div class="btn-row" style="justify-content:center"><a class="btn ghost" href="/yoga/?offer=holiday#classes">See the Timetable</a></div>
+  </div>
+</section>
+
+<section class="section yt-section" id="buy">
+  <div class="wrap yt">
+    <div class="panel" style="margin:0 auto;border-radius:18px 0">
+      <h2>Your Holiday Pass</h2>
+      <p class="sum">Unlimited classes at Coorabell Hall · book them on the timetable when you're ready</p>
+      <form id="offerForm" novalidate>
+        <div class="opts">
+          <label class="opt"><input type="radio" name="hpPass" value="holiday-1-week" checked><div><b>1 Week Unlimited Pass</b><span>One week of unlimited yoga.</span></div><div class="amt">$60</div></label>
+          <label class="opt"><input type="radio" name="hpPass" value="holiday-2-week"><div><b>2 Week Unlimited Pass</b><span>Two weeks of unlimited yoga.</span></div><div class="amt">$100</div></label>
+        </div>
+        <label class="field"><span>Your first day</span><input id="hpStart" type="date"></label>
+        <p class="guest" id="hpStartNote"></p>
+        <div id="oWho" hidden><p class="guest">Booking as <b id="oWhoName"></b>. <button class="link" id="oSwitch" type="button">Not you?</button></p></div>
+        <div id="oAcct">
+          <p class="lopt-h" id="oHead">Create your account to keep your pass and book your classes.</p>
+          <button class="google" id="oGoogle" type="button"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.1-13.4-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg><span id="oGoogleLabel">Create account with Google</span></button>
+          <p class="lopt-h" id="oOr" style="margin-top:18px">Or with your email:</p>
+          <label class="field" data-up><span>Full name</span><input id="oName" autocomplete="name"></label>
+          <label class="field"><span>Email</span><input id="oEmail" type="email" autocomplete="email"></label>
+          <label class="field" data-up><span>Mobile</span><input id="oPhone" type="tel" autocomplete="tel"></label>
+          <label class="field"><span>Password</span><input id="oPass" type="password" autocomplete="new-password" minlength="6"></label>
+          <p class="guest" id="oModeLine">Already have an account? <button class="link" id="oMode" type="button">Log in</button></p>
+        </div>
+        <div class="total"><span>Total today</span><b id="hpTotal">$60</b></div>
+        <div class="err" id="oErr"></div>
+        <button class="book pay" id="oPay" type="submit">Continue to payment</button>
+      </form>
+      <div id="oPaybox" hidden><button class="link" id="oBack" type="button">&larr; Back</button><div id="oStripe" style="min-height:420px"></div></div>
+      <div class="msg" id="oDone"></div>
+    </div>
+  </div>
+</section>
+
+<script type="module">
+/* Holiday Pass (like Bloom Yoga Ballina's): choose a pass and a first day, create an account (or log in), then pay in the window (Stripe). */
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+const SB_URL = 'https://tcglzmwtmkylvhrxxosg.supabase.co', SB_KEY = 'sb_publishable_RHOEkqHvd8CshT8TGewO9Q_Av9JtgDG';
+const sb = createClient(SB_URL, SB_KEY, {db: {schema: 'yoga'}});
+const $ = id => document.getElementById(id);
+const ERR = {BAD_START_DATE: 'Please choose a first day from today up to six months ahead.',
+  BAD_EMAIL: 'Please add a valid email.', BAD_NAME: 'Please add your name.', STRIPE_NOT_CONFIGURED: 'Online payments are not switched on yet. Please try again soon.'};
+let session = (await sb.auth.getSession()).data.session, mode = 'up', embedded = null, busy = false;
+/* Pass and first day (today up to about 6 months ahead, Ballina time). */
+const ymd = d => new Intl.DateTimeFormat('en-CA', {timeZone: 'Australia/Sydney'}).format(d);
+const addDays = (k, n) => { const d = new Date(k + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const nice = k => new Intl.DateTimeFormat('en-AU', {timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long'}).format(new Date(k + 'T12:00:00Z'));
+const passOf = () => document.querySelector('input[name=hpPass]:checked')?.value || 'holiday-1-week';
+const DAYS = {'holiday-1-week': 7, 'holiday-2-week': 14}, PRICE = {'holiday-1-week': '$60', 'holiday-2-week': '$100'};
+const today = ymd(new Date());
+$('hpStart').min = today; $('hpStart').max = addDays(today, 180);
+$('hpStart').value = today < '2027-01-19' ? '2027-01-19' : today;
+function syncPass() {
+  const s = $('hpStart').value, n = DAYS[passOf()];
+  $('hpTotal').textContent = PRICE[passOf()];
+  $('hpStartNote').textContent = s ? 'Unlimited classes from ' + nice(s) + ' to ' + nice(addDays(s, n - 1)) + '.' : '';
+}
+document.querySelectorAll('input[name=hpPass]').forEach(r => r.addEventListener('change', syncPass));
+$('hpStart').addEventListener('change', syncPass);
+document.querySelectorAll('[data-pass]').forEach(a => a.addEventListener('click', e => {
+  e.preventDefault(); const r = document.querySelector(`input[name=hpPass][value="${a.dataset.pass}"]`); if (r) r.checked = true; syncPass();
+  $('buy').scrollIntoView({behavior: 'smooth', block: 'start'});
+}));
+/* Coming back from Google: restore the pass and first day, then carry straight on to payment. */
+let resume = null;
+try { resume = JSON.parse(sessionStorage.getItem('yogaHolidayResume') || 'null'); } catch (e) {}
+sessionStorage.removeItem('yogaHolidayResume');
+if (resume) { const r = document.querySelector(`input[name=hpPass][value="${resume.pass}"]`); if (r) r.checked = true; if (resume.start >= today) $('hpStart').value = resume.start; }
+syncPass();
+const nameOf = u => u?.user_metadata?.full_name || u?.user_metadata?.name || '';
+function paint() {
+  const u = session?.user;
+  $('oWho').hidden = !u; $('oAcct').hidden = !!u;
+  if (u) $('oWhoName').textContent = nameOf(u) || u.email;
+  document.querySelectorAll('[data-up]').forEach(x => x.hidden = mode !== 'up');
+  $('oHead').textContent = mode === 'up' ? 'Create your account to keep your pass and book your classes.' : 'Log in to your account.';
+  $('oGoogleLabel').textContent = mode === 'up' ? 'Create account with Google' : 'Log in with Google';
+  $('oPass').autocomplete = mode === 'up' ? 'new-password' : 'current-password';
+  $('oModeLine').innerHTML = mode === 'up' ? 'Already have an account? <button class="link" id="oMode" type="button">Log in</button>' : 'New here? <button class="link" id="oMode" type="button">Create an account</button>';
+  $('oMode').onclick = () => { mode = mode === 'up' ? 'in' : 'up'; $('oErr').textContent = ''; paint(); };
+  $('oPay').textContent = 'Continue to payment';
+}
+paint();
+sb.auth.onAuthStateChange((e, s) => { session = s; paint(); });
+$('oSwitch').onclick = async () => { await sb.auth.signOut(); session = null; paint(); };
+$('oGoogle').onclick = async () => {
+  sessionStorage.setItem('yogaHolidayResume', JSON.stringify({pass: passOf(), start: $('hpStart').value}));
+  const { error } = await sb.auth.signInWithOAuth({provider: 'google', options: {redirectTo: location.href.split(/[?#]/)[0]}});
+  if (error) $('oErr').textContent = 'Google sign-in is not working right now. Please use your email instead.';
+};
+async function signIn() {
+  const email = $('oEmail').value.trim(), password = $('oPass').value, name = $('oName').value.trim(), phone = $('oPhone').value.trim();
+  if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Please add a valid email.');
+  if (password.length < 6) throw new Error('Please choose a password of at least 6 characters.');
+  if (mode === 'up') {
+    if (!name) throw new Error('Please add your name.');
+    const { data, error } = await sb.auth.signUp({email, password, options: {data: {full_name: name, phone}}});
+    if (error) throw new Error(/already registered/i.test(error.message) ? 'You already have an account with this email. Tap "Log in" above.' : error.message);
+    if (!data.session) throw new Error('Please check your email to confirm your account, then come back to this page.');
+    session = data.session;
+  } else {
+    const { data, error } = await sb.auth.signInWithPassword({email, password});
+    if (error) throw new Error('That email and password don\'t match. Please try again.');
+    session = data.session;
+  }
+}
+const loadStripe = () => window.Stripe ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://js.stripe.com/dahlia/stripe.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+$('offerForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const start = $('hpStart').value;
+  if (!start || start < $('hpStart').min || start > $('hpStart').max) { $('oErr').textContent = ERR.BAD_START_DATE; return; }
+  if (busy) return; busy = true;
+  $('oErr').textContent = ''; $('oPay').disabled = true;
+  try {
+    if (!session) { $('oPay').textContent = 'One moment…'; await signIn(); paint(); }
+  } catch (err) { $('oErr').textContent = err.message; $('oPay').disabled = false; busy = false; paint(); return; }
+  const u = session.user, name = nameOf(u) || $('oName').value.trim() || u.email, email = u.email;
+  $('oPay').textContent = 'Opening secure payment…';
+  try {
+    const token = session?.access_token || SB_KEY;
+    const [r] = await Promise.all([fetch(SB_URL + '/functions/v1/yoga-checkout', {method: 'POST',
+      headers: {apikey: SB_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
+      body: JSON.stringify({action: 'create', product: passOf(), start_date: start, name, email, phone: u.user_metadata?.phone || $('oPhone').value.trim(), return_url: location.href.split(/[?#]/)[0]})}), loadStripe()]);
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok || !body.client_secret) throw new Error(body.error || 'ERROR');
+    const stripe = Stripe(body.publishable_key);
+    embedded = await (stripe.createEmbeddedCheckoutPage || stripe.initEmbeddedCheckout).bind(stripe)({fetchClientSecret: async () => body.client_secret, onComplete: () => done(body.checkout_id)});
+    $('offerForm').hidden = true; $('oPaybox').hidden = false; embedded.mount('#oStripe'); $('oPaybox').scrollIntoView({behavior: 'smooth', block: 'start'});
+  } catch (err) { $('oErr').textContent = ERR[err.message] || 'Something went wrong and you have not been charged. Please try again.'; }
+  finally { $('oPay').disabled = false; busy = false; paint(); }
+});
+$('oBack').addEventListener('click', () => { if (embedded) embedded.destroy(); embedded = null; $('oPaybox').hidden = true; $('offerForm').hidden = false; });
+const dayText = iso => new Intl.DateTimeFormat('en-AU', {timeZone: 'Australia/Sydney', weekday: 'long', day: 'numeric', month: 'long'}).format(new Date(iso));
+async function done(id) {
+  if (embedded) embedded.destroy(); embedded = null; $('oPaybox').hidden = true;
+  $('oDone').style.display = 'block'; $('oDone').textContent = 'Payment received. Setting up your pass…';
+  let res = {};
+  for (let i = 0; i < 6; i++) {
+    try { res = await (await fetch(SB_URL + '/functions/v1/yoga-checkout', {method: 'POST', headers: {apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json'}, body: JSON.stringify({action: 'status', checkout_id: id})})).json(); } catch { res = {}; }
+    if (res.status === 'paid') break;
+    await new Promise(ok => setTimeout(ok, 2000));
+  }
+  $('oDone').innerHTML = res.status === 'paid'
+    ? `<b>Thank you, your ${res.product || 'Holiday Pass'} is ready!</b><br>` +
+      (res.expires_at ? `Come to as many classes as you like from ${dayText(res.starts_at || new Date())} to ${dayText(new Date(new Date(res.expires_at) - 1))}. ` : '') +
+      'You are logged in, so just tap Book now on the timetable and your pass is used automatically. A receipt is on its way to your email.' +
+      '<br><a class="btn" href="/yoga/?offer=holiday#classes" style="margin-top:14px">Book your classes</a>'
+    : '<b>Payment received.</b> Your pass will appear in My Account within a few minutes. If not, please email yoga@selinebeci.com.';
+  $('oDone').scrollIntoView({block: 'center'});
+}
+
+/* Back from a payment method that left the page. */
+const paidId = new URLSearchParams(location.search).get('paid');
+if (paidId) { history.replaceState(null, '', location.pathname); $('offerForm').hidden = true; done(paidId); }
+/* Back from Google sign-in: carry straight on to the card payment. */
+else if (resume && session) $('offerForm').requestSubmit();
+</script>

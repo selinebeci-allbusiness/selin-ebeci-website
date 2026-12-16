@@ -3,6 +3,7 @@
 // POST {action:"create", session_id, product, name, email, phone, return_url}       -> {client_secret, checkout_id, publishable_key}
 // POST {action:"create", session_id, product, student_id} with an admin's login      -> app.selinebeci.com taking a card at the door:
 //      the 7-day booking window doesn't apply and the class can be booked until it ends (capacity still does).
+// POST {action:"create", product: "3-for-45"|"holiday-1-week"|"holiday-2-week", start_date?, ...} -> a pass on its own
 // POST {action:"upgrade", session_id} with a student's login                       -> One Class a Week to Unlimited (see upgrade())
 // POST {action:"cancel_plan"|"keep_plan", membership_id} with a student's login     -> My Account: stop or keep a weekly plan
 // POST {action:"status", checkout_id}                                                -> {status, ...}
@@ -45,16 +46,29 @@ async function studentFor(user: any, name: string, email: string, phone: string)
   return created;
 }
 
-// The 3 Classes for $45 offer (from the email after a First Class Free), bought on its own without a class:
-// open for 7 days after that email, once per student. Never expires once bought.
+// Passes bought on their own, without a class (booked with later):
+//  - 3 Classes for $45 (from the email after a First Class Free): open for 7 days after that email, once per student.
+//  - Holiday Passes (holiday-1-week, holiday-2-week): unlimited classes for 7 or 14 days from a day the buyer picks
+//    (today up to 6 months ahead, Ballina time).
+const PASS_ONLY = ["3-for-45", "holiday-1-week", "holiday-2-week"];
 async function createOffer(req: Request, b: any) {
-  if (b.product !== "3-for-45") return json({ error: "BAD_PRODUCT" }, 400);
-  const { data: prod } = await db.from("products").select("*").eq("slug", "3-for-45").eq("is_active", true).maybeSingle();
-  if (!prod) return json({ error: "BAD_PRODUCT" }, 400);
+  const slug = String(b.product || "");
+  if (!PASS_ONLY.includes(slug)) return json({ error: "BAD_PRODUCT" }, 400);
+  const { data: prod } = await db.from("products").select("*").eq("slug", slug).eq("is_active", true).maybeSingle();
+  if (!prod || prod.price_cents <= 0) return json({ error: "BAD_PRODUCT" }, 400);
+  let start = "";
+  if (prod.valid_days) {
+    const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney" }).format(d);
+    const today = day(new Date()), max = day(new Date(Date.now() + 183 * 864e5));
+    start = /^\d{4}-\d{2}-\d{2}$/.test(b.start_date || "") ? b.start_date : today;
+    if (start < today || start > max) return json({ error: "BAD_START_DATE" }, 400);
+  }
   const user = await userFor(req);
   const student = await studentFor(user, b.name || "", b.email || "", b.phone || "");
-  const { data: open } = await db.rpc("three_for_45_offer_open", { p_student_id: student.id });
-  if (!open) return json({ error: "OFFER_CLOSED" }, 400);
+  if (slug === "3-for-45") {
+    const { data: open } = await db.rpc("three_for_45_offer_open", { p_student_id: student.id });
+    if (!open) return json({ error: "OFFER_CLOSED" }, 400);
+  }
   let customer = student.stripe_customer_id;
   if (!customer) {
     const c = await stripe("POST", "customers", {
@@ -69,11 +83,16 @@ async function createOffer(req: Request, b: any) {
   if (!RETURN_HOSTS.includes(ret.hostname) && ret.hostname !== "localhost") ret = new URL(HOME);
   ret.hash = ""; ret.search = "";
   const metadata: Record<string, string> = { site: SITE, student_id: student.id, product_id: prod.id };
+  if (start) metadata.start_date = start;
+  const startText = start && new Intl.DateTimeFormat("en-AU", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" })
+    .format(new Date(start + "T12:00:00Z"));
   const cs = await stripe("POST", "checkout/sessions", {
     mode: "payment", customer, client_reference_id: student.id,
     line_items: { 0: { quantity: 1, price_data: { currency: "aud", unit_amount: prod.price_cents,
-      product_data: { name: prod.name, description: "3 classes with Selin at Coorabell Hall. Never expires." } } } },
-    metadata, payment_intent_data: { metadata, description: `${prod.name} – Yoga with Selin, Coorabell Hall` },
+      product_data: { name: prod.name, description: prod.valid_days
+        ? `Unlimited classes at Coorabell Hall for ${prod.valid_days} days from ${startText}`
+        : "3 classes with Selin at Coorabell Hall. Never expires." } } } },
+    metadata, payment_intent_data: { metadata, description: `${prod.name} \u2013 Yoga with Selin, Coorabell Hall` },
     payment_method_types: { 0: "card" }, // card fields show straight away (Apple Pay / Google Pay still offered)
     phone_number_collection: student.phone ? undefined : { enabled: "true" }, // no mobile yet (e.g. a Google account): ask on the payment form
     ui_mode: "embedded_page", redirect_on_completion: "if_required",
@@ -267,8 +286,10 @@ Deno.serve(async (req) => {
       if (r?.status === "no_class" || (r?.already && r?.status === "not_booked")) {
         const cs = await stripe("GET", "checkout/sessions/" + b.checkout_id);
         if (!cs.metadata?.class_session_id) {
-          const { data: prod } = await db.from("products").select("name,kind").eq("id", cs.metadata?.product_id).maybeSingle();
-          return json({ status: "paid", product: prod?.name, kind: prod?.kind });
+          const { data: py } = await db.from("payments").select("products(name,kind),student_passes!payments_student_pass_id_fkey(starts_at,expires_at)")
+            .eq("stripe_checkout_session_id", b.checkout_id).maybeSingle();
+          return json({ status: "paid", product: (py as any)?.products?.name, kind: (py as any)?.products?.kind,
+            starts_at: (py as any)?.student_passes?.starts_at ?? null, expires_at: (py as any)?.student_passes?.expires_at ?? null });
         }
       }
       if (r?.status === "booked" || r?.status === "not_booked") {

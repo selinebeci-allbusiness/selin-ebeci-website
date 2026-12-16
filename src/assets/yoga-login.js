@@ -153,7 +153,9 @@ async function loadStatus() {
       if (unlimited) return {name: unlimited.products.name, detail: 'Included in your weekly plan.'};
       if (weekly) return {name: weekly.products.name, detail: 'One class each week, included in your plan.'};
       const c = usable.filter(x => covers(x, at)).sort((a, b) => (b.products?.kind === 'drop_in') - (a.products?.kind === 'drop_in'));
-      return c[0] ? {name: c[0].products.name, detail: 'You have ' + (c[0].credits_total - c[0].credits_used) + ' left.'} : null;
+      return c[0] ? {name: c[0].products.name, detail: c[0].credits_total == null
+        ? 'Unlimited classes until ' + day(new Date(new Date(c[0].expires_at) - 1)) + '.'
+        : 'You have ' + (c[0].credits_total - c[0].credits_used) + ' left.'} : null;
     };
     window.yogaStatus = {classPkg: pkgAt(now), pkgAt, day, subscribed: mems.filter(x => !x.cancel_at).map(x => x.products.slug)};
   }

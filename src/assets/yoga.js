@@ -34,7 +34,7 @@ function setMode(m) {
   const n = $('paynote');
   n.hidden = m === 'all' && !n.textContent;
   if (m === 'free') n.textContent = 'Pick a class below and tap Book now to book your First Class Free.';
-  if (m === 'holiday') n.textContent = 'Visiting on holiday? Pick a class below and tap Book now to book a Drop In ($30).';
+  if (m === 'holiday') n.textContent = 'Visiting on holiday? Pick a class below and tap Book now for a Drop In ($30) or a 1 or 2 Week Unlimited Pass.';
   if (m !== 'all') n.hidden = false;
   const q = new URLSearchParams(location.search);
   if (m === 'all') q.delete('offer'); else q.set('offer', m);
@@ -197,13 +197,17 @@ function optionsFor(s) {
   const mine = pkgFor(s);
   if (MODE === 'holiday') {
     const own = mine ? [{slug: 'my-package', name: 'Use my ' + mine.name, description: mine.detail, price_cents: 0, own: true}] : [];
-    return own.concat(all.filter(p => p.slug === 'drop-in'));
+    /* On holiday: a Drop In, or a 1 or 2 Week Unlimited Pass starting on the day of this class. */
+    const from = fmt(new Date(s.starts_at), {weekday: 'long', day: 'numeric', month: 'long'});
+    return own.concat(all.filter(p => p.slug === 'drop-in' || /^holiday-/.test(p.slug))
+      .map(p => p.valid_days ? {...p, description: `Unlimited classes for ${p.valid_days === 7 ? 'one week' : 'two weeks'}, from ${from}.`} : p));
   }
   const own = mine ? [{slug: 'my-package', name: 'Use my ' + mine.name, description: mine.detail, price_cents: 0, own: true}] : [];
   /* A weekly plan they already have isn't offered again. On One Class a Week, Unlimited is offered as a switch:
      pay the difference today and the plan becomes Unlimited from now on. */
   const subscribed = window.yogaStatus?.subscribed || [];
-  const opts = all.filter(p => (p.applies_to || ['class']).includes('class') && !subscribed.includes(p.slug));
+  /* Holiday Passes are only offered to visitors (On Holiday, or "I'm visiting on holiday"). */
+  const opts = all.filter(p => (p.applies_to || ['class']).includes('class') && !subscribed.includes(p.slug) && !/^holiday-/.test(p.slug));
   const up = upgradeOffer(subscribed, all);
   return own.concat(up ? opts.map(p => p.slug === 'unlimited-weekly' ? up : p) : opts);
 }
