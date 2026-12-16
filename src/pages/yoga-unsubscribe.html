@@ -1,0 +1,27 @@
+<!-- {"title":"Unsubscribe · Yoga with Selin","description":"Unsubscribe from the weekly Yoga with Selin theme email.","path":"/yoga/unsubscribe","hidden":true,"footer":"yoga"} -->
+
+<link rel="stylesheet" href="/assets/yoga.css">
+
+<section class="yt-section">
+  <div class="wrap yt" style="max-width:620px;padding-top:clamp(40px,6vw,80px)">
+    <h1 id="ut">Unsubscribing…</h1>
+    <p class="lead" id="um">One moment.</p>
+  </div>
+</section>
+
+<script>
+/* Unsubscribe link from the weekly theme email (?u=...): one click takes the person off the list. */
+(async () => {
+  const t = document.getElementById('ut'), m = document.getElementById('um');
+  const u = new URLSearchParams(location.search).get('u');
+  const fail = () => { t.textContent = 'Something went wrong'; m.innerHTML = 'We couldn’t unsubscribe you with this link. Please reply to any of our emails, or write to <a href="mailto:yoga@selinebeci.com">yoga@selinebeci.com</a>, and we’ll take you off the list.'; };
+  if (!u) return fail();
+  try {
+    const r = await fetch('https://iypzxiwqxqbgjtlvvjbx.supabase.co/functions/v1/theme-emails?u=' + encodeURIComponent(u), { method: 'POST' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) return fail();
+    t.textContent = 'You’re unsubscribed';
+    m.innerHTML = 'You won’t get the weekly theme emails from Yoga with Selin any more. Emails about classes you book still come as usual.<br><br>Changed your mind? Just reply to any of our emails. <a href="/yoga/">Back to Yoga with Selin</a>';
+  } catch { fail(); }
+})();
+</script>
