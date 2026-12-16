@@ -68,7 +68,7 @@ paint();
 sb.auth.onAuthStateChange((e, s) => { const was = session; session = s; paint(); if (e === 'SIGNED_IN' && !was && s && !busy && !embedded && $('oPaybox').hidden) $('offerForm').requestSubmit(); });
 $('oSwitch').onclick = async () => { await sb.auth.signOut(); session = null; paint(); };
 $('oGoogle').onclick = async () => {
-  const { error } = await sb.auth.signInWithOAuth({provider: 'google', options: {redirectTo: location.href.split(/[?#]/)[0] + '#buy'}});
+  const { error } = await sb.auth.signInWithOAuth({provider: 'google', options: {redirectTo: location.href.split(/[?#]/)[0]}});
   if (error) $('oErr').textContent = 'Google sign-in is not working right now. Please use your email instead.';
 };
 async function signIn() {

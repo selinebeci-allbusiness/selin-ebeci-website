@@ -193,7 +193,7 @@ document.addEventListener('click', async e => {
     if ($('sheet').classList.contains('open') && $('sheet').dataset.id) sessionStorage.setItem('yogaResume', JSON.stringify({
       id: $('sheet').dataset.id, mode: new URLSearchParams(location.search).get('offer') || 'all',
       opt: document.querySelector('input[name=opt]:checked')?.value || null}));
-    const { error } = await sb.auth.signInWithOAuth({provider: 'google', options: {redirectTo: here() + '#classes'}});
+    const { error } = await sb.auth.signInWithOAuth({provider: 'google', options: {redirectTo: here()}});
     if (error) { (t.id === 'agoogle' ? $('aerr') : $('ferr')).textContent = 'Google sign-in is not available yet. Please use your email for now.'; }
   } else if (t.id === 'aforgot') {
     const email = $('aemail').value.trim();
