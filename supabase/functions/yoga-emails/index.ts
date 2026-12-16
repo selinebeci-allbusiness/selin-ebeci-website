@@ -1,8 +1,10 @@
 // Sends Yoga with Selin's queued emails (yoga.email_outbox) from yoga@selinebeci.com (booking emails carry a private move/cancel link).
 // Same as Bloom Yoga Ballina's send-emails, in Selin Ebeci branding. Receipts include a Book your classes button;
-// booking confirmations carry a calendar invitation (invite.ics).
+// booking confirmations go out as a Google Calendar invite from Selin's "Yoga with Selin" calendar (gcal.ts),
+// or as an email while Google Calendar isn't connected. A cancelled or moved booking removes its invite.
 // Triggered by the database whenever an email is queued (and every 5 minutes for retries); it only sends what is queued.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { gapi, ready } from "./gcal.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false }, db: { schema: "yoga" } });
 const FROM = "Yoga with Selin <yoga@selinebeci.com>";
@@ -33,32 +35,6 @@ Questions? Just reply to this email. · <a href="${ACCOUNT}" style="color:${OLIV
 const row = (k: string, v: string) =>
   `<tr><td style="padding:6px 0;color:${MUTED};width:42%">${esc(k)}</td><td style="padding:6px 0;font-weight:600">${v}</td></tr>`;
 const table = (rows: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0;border-top:1px solid ${LINE};border-bottom:1px solid ${LINE}">${rows}</table>`;
-
-// A calendar invitation (.ics) for a booking, so it can be added to the student's calendar in one tap.
-const icsDate = (d: string) => new Date(d).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-const icsText = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
-function invite(b: any, c: any, name: string, where: string, to: string, who: string) {
-  const lines = [
-    "BEGIN:VCALENDAR", "PRODID:-//Yoga with Selin//Bookings//EN", "VERSION:2.0", "CALSCALE:GREGORIAN", "METHOD:REQUEST",
-    "BEGIN:VEVENT",
-    `UID:yoga-booking-${b.id}@selinebeci.com`,
-    `DTSTAMP:${icsDate(new Date().toISOString())}`,
-    `DTSTART:${icsDate(c.starts_at)}`, `DTEND:${icsDate(c.ends_at)}`,
-    `SUMMARY:${icsText(name + " at Coorabell Hall")}`,
-    `LOCATION:${icsText(where)}`,
-    `DESCRIPTION:${icsText("Your yoga class with Selin. Please arrive 5 to 10 minutes early and bring a water bottle.\nChange or cancel: " + PAGE + "manage/?b=" + b.manage_token)}`,
-    `URL:${PAGE}manage/?b=${b.manage_token}`,
-    "ORGANIZER;CN=Yoga with Selin:mailto:yoga@selinebeci.com",
-    `ATTENDEE;CN=${icsText(who)};ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED;RSVP=FALSE:mailto:${to}`,
-    "STATUS:CONFIRMED", "SEQUENCE:0", "TRANSP:OPAQUE",
-    "BEGIN:VALARM", "TRIGGER:-PT2H", "ACTION:DISPLAY", `DESCRIPTION:${icsText(name + " at Coorabell Hall")}`, "END:VALARM",
-    "END:VEVENT", "END:VCALENDAR",
-  ];
-  // Lines longer than 75 characters are folded, as the calendar format asks.
-  const fold = (l: string) => l.length <= 75 ? l : l.match(/.{1,74}/g)!.map((x, i) => (i ? " " : "") + x).join("\r\n");
-  const body = lines.map(fold).join("\r\n") + "\r\n";
-  return { filename: "invite.ics", content: btoa(unescape(encodeURIComponent(body))), content_type: "text/calendar; charset=utf-8; method=REQUEST" };
-}
 
 async function receipt(o: any) {
   const { data: p } = await db.from("payments")
@@ -110,8 +86,50 @@ async function booking(o: any) {
   const when = new Intl.DateTimeFormat("en-AU", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" }).format(new Date(c.starts_at));
   const where = (loc?.name ? loc.name + ", " : "") + (loc?.address || "565 Coolamon Scenic Drive, Coorabell NSW 2479");
   const who = [st?.first_name].filter(Boolean).join(" ") || st?.email || "";
-  return { to: st?.email, subject: `You're booked: ${name}, ${when} at ${time(c.starts_at)}`, html,
-    attachments: st?.email ? [invite(b, c, name, where, st.email, who)] : undefined };
+  const subject = `You're booked: ${name}, ${when} at ${time(c.starts_at)}`;
+  // The confirmation as a Google Calendar invite, when Google Calendar is connected. If that fails, the email goes instead.
+  if (st?.email) {
+    try {
+      const g = await ready();
+      if (g) {
+        const manage = `${PAGE}manage/?b=${(b as any).manage_token}`;
+        const description = [
+          `Hi ${st.first_name || "there"}, your spot is booked. I look forward to seeing you on the mat.`, "",
+          `${name}`, `${dayLong(c.starts_at)}, ${time(c.starts_at)} to ${time(c.ends_at)}`, where, used ? `Booked with: ${used}` : "", "",
+          loc?.directions || "",
+          "Please arrive 5 to 10 minutes early, and please bring a water bottle.",
+          "We practise together in a shared space, so I kindly ask you not to wear perfume or other strong scents to class. Thank you!", "",
+          "Can't make it? Move your class to another day or cancel it here, no login needed:", manage,
+          b.paid_with === "intro_offer" ? "" : "Cancel 12 or more hours before the class and it goes back to your plan; later than that is a late cancel.", "",
+          "Questions? Email yoga@selinebeci.com", "", "With love,", "Selin",
+        ].filter((l, i, all) => l !== "" || (all[i - 1] ?? "") !== "").join("\n");
+        const ev = await gapi(g.access, "POST", `/calendars/${encodeURIComponent(g.calendar)}/events?sendUpdates=all`, {
+          summary: `${name} with Selin at Coorabell Hall`, location: where, description,
+          start: { dateTime: c.starts_at, timeZone: TZ }, end: { dateTime: c.ends_at, timeZone: TZ },
+          attendees: [{ email: st.email, displayName: who || undefined }],
+          guestsCanInviteOthers: false, guestsCanModify: false, guestsCanSeeOtherGuests: false,
+          reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 120 }] },
+          source: { title: "Change or cancel my booking", url: manage },
+        });
+        await db.from("class_bookings").update({ gcal_event_id: ev.id }).eq("id", b.id);
+        return { calendar: true, to: st.email, subject, provider_id: "gcal:" + ev.id };
+      }
+    } catch (e) { console.error("calendar invite", (e as Error).message); }
+  }
+  return { to: st?.email, subject, html };
+}
+
+// The booking was cancelled or moved: remove its calendar invite (Google tells the student it was cancelled).
+async function calendarCancel(o: any) {
+  const { data: b } = await db.from("class_bookings").select("id,status,gcal_event_id,students(email)").eq("id", o.booking_id).maybeSingle();
+  if (!b?.gcal_event_id) return { skip: "no calendar invite" };
+  if (b.status === "booked") return { skip: "booking active again" };
+  const g = await ready();
+  if (!g) return { skip: "Google Calendar not connected" };
+  try { await gapi(g.access, "DELETE", `/calendars/${encodeURIComponent(g.calendar)}/events/${encodeURIComponent(b.gcal_event_id)}?sendUpdates=all`); }
+  catch (e) { if (![404, 410].includes((e as any).status)) throw e; }
+  await db.from("class_bookings").update({ gcal_event_id: null }).eq("id", b.id);
+  return { calendar: true, to: (b as any).students?.email || "(student)", subject: "Calendar invite cancelled", provider_id: "gcal-cancel:" + b.gcal_event_id };
 }
 
 // When the 3 Classes for $45 is used up: the ways to keep coming, each opening the timetable with that plan ready.
@@ -181,15 +199,19 @@ Deno.serve(async () => {
     if (!claimed?.length) continue;
     try {
       const m: any = o.kind === "receipt" ? await receipt(o) : o.kind === "booking_confirmation" ? await booking(o)
-        : o.kind === "pass_finished" ? await passFinished(o) : o.kind === "free_class_offer" ? await freeClassOffer(o) : { skip: "unknown email" };
+        : o.kind === "pass_finished" ? await passFinished(o) : o.kind === "free_class_offer" ? await freeClassOffer(o) : o.kind === "calendar_cancel" ? await calendarCancel(o) : { skip: "unknown email" };
       if (!m || m.skip || !m.to) {
         await db.from("email_outbox").update({ status: "skipped", error: m?.skip || "no email address" }).eq("id", o.id);
         continue;
       }
+      if (m.calendar) { // sent by Google Calendar
+        await db.from("email_outbox").update({ status: "sent", sent_at: new Date().toISOString(), to_email: m.to, subject: m.subject, provider_id: m.provider_id, error: null }).eq("id", o.id);
+        sent++; continue;
+      }
       const r = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-        body: JSON.stringify({ from: FROM, to: [m.to], reply_to: REPLY_TO, subject: m.subject, html: m.html, attachments: m.attachments }),
+        body: JSON.stringify({ from: FROM, to: [m.to], reply_to: REPLY_TO, subject: m.subject, html: m.html }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j?.message || "Resend " + r.status);
