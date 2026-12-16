@@ -68,7 +68,7 @@ export async function fulfill(sessionId: string) {
       invoice_id: typeof cs.invoice === "string" ? cs.invoice : cs.invoice?.id ?? null,
       customer_id: typeof cs.customer === "string" ? cs.customer : cs.customer?.id ?? null,
       subscription_id: sub?.id ?? null, current_period_end: periodEnd(sub),
-      amount_cents: cs.amount_total, currency: cs.currency,
+      amount_cents: cs.amount_total, currency: cs.currency, phone: cs.customer_details?.phone ?? null,
     },
   });
   if (error) throw new Error(error.message);

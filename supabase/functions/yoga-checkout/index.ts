@@ -75,6 +75,7 @@ async function createOffer(req: Request, b: any) {
       product_data: { name: prod.name, description: "3 classes with Selin at Coorabell Hall. Never expires." } } } },
     metadata, payment_intent_data: { metadata, description: `${prod.name} – Yoga with Selin, Coorabell Hall` },
     payment_method_types: { 0: "card" }, // card fields show straight away (Apple Pay / Google Pay still offered)
+    phone_number_collection: student.phone ? undefined : { enabled: "true" }, // no mobile yet (e.g. a Google account): ask on the payment form
     ui_mode: "embedded_page", redirect_on_completion: "if_required",
     return_url: ret.toString() + "?paid={CHECKOUT_SESSION_ID}",
     expires_at: Math.floor(Date.now() / 1000) + 30 * 60, locale: "en",
@@ -156,6 +157,7 @@ async function create(req: Request, b: any) {
     } } },
     metadata,
     payment_method_types: { 0: "card" }, // card fields show straight away (Apple Pay / Google Pay still offered)
+    phone_number_collection: student.phone ? undefined : { enabled: "true" }, // no mobile yet (e.g. a Google account): ask on the payment form
     ui_mode: "embedded_page",
     redirect_on_completion: "if_required",
     return_url: ret.toString() + "?paid={CHECKOUT_SESSION_ID}",
