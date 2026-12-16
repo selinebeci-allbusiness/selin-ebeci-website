@@ -359,6 +359,7 @@ $('form').addEventListener('submit', e => {
   e.preventDefault();
   const name = $('fname').value.trim(), email = $('femail').value.trim();
   if (!name || !/^\S+@\S+\.\S+$/.test(email)) { $('ferr').textContent = 'Please add your name and a valid email.'; return; }
+  if ($('guestFields').dataset.needPhone && !$('guestFields').hidden && $('fphone').value.trim().replace(/\D/g, '').length < 8) { $('ferr').textContent = 'Please add your mobile number.'; $('fphone').focus(); return; }
   $('ferr').textContent = '';
   const choice = document.querySelector('input[name=opt]:checked')?.value;
   if (choice === 'first-class-free') {

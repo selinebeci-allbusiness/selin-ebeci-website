@@ -54,7 +54,8 @@
         </div>
         <label class="field"><span>Your first day</span><input id="hpStart" type="date"></label>
         <p class="guest" id="hpStartNote"></p>
-        <div id="oWho" hidden><p class="guest">Booking as <b id="oWhoName"></b>. <button class="link" id="oSwitch" type="button">Not you?</button></p></div>
+        <div id="oWho" hidden><p class="guest">Booking as <b id="oWhoName"></b>. <button class="link" id="oSwitch" type="button">Not you?</button></p>
+          <label class="field" id="oMobWrap" hidden><span>Mobile</span><input id="oMob" type="tel" autocomplete="tel"></label></div>
         <div id="oAcct">
           <p class="lopt-h" id="oHead">Create your account to keep your pass and book your classes.</p>
           <button class="google" id="oGoogle" type="button"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.1-13.4-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg><span id="oGoogleLabel">Create account with Google</span></button>
@@ -84,6 +85,8 @@ const $ = id => document.getElementById(id);
 const ERR = {BAD_START_DATE: 'Please choose a first day from today up to six months ahead.',
   BAD_EMAIL: 'Please add a valid email.', BAD_NAME: 'Please add your name.', STRIPE_NOT_CONFIGURED: 'Online payments are not switched on yet. Please try again soon.'};
 let session = (await sb.auth.getSession()).data.session, mode = 'up', embedded = null, busy = false;
+let knownPhone = null;
+const loadPhone = async () => { knownPhone = session ? (await sb.from('students').select('phone').maybeSingle()).data?.phone || null : null; paint(); };
 /* Pass and first day (today up to about 6 months ahead, Ballina time). */
 const ymd = d => new Intl.DateTimeFormat('en-CA', {timeZone: 'Australia/Sydney'}).format(d);
 const addDays = (k, n) => { const d = new Date(k + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -115,6 +118,8 @@ function paint() {
   const u = session?.user;
   $('oWho').hidden = !u; $('oAcct').hidden = !!u;
   if (u) $('oWhoName').textContent = nameOf(u) || u.email;
+  /* Logged in (e.g. with Google) without a mobile on file: ask for it here. */
+  $('oMobWrap').hidden = !u || !!(u.user_metadata?.phone || knownPhone);
   document.querySelectorAll('[data-up]').forEach(x => x.hidden = mode !== 'up');
   $('oHead').textContent = mode === 'up' ? 'Create your account to keep your pass and book your classes.' : 'Log in to your account.';
   $('oGoogleLabel').textContent = mode === 'up' ? 'Create account with Google' : 'Log in with Google';
@@ -124,7 +129,7 @@ function paint() {
   $('oPay').textContent = 'Continue to payment';
 }
 paint();
-sb.auth.onAuthStateChange((e, s) => { session = s; paint(); });
+sb.auth.onAuthStateChange((e, s) => { session = s; paint(); loadPhone(); });
 $('oSwitch').onclick = async () => { await sb.auth.signOut(); session = null; paint(); };
 $('oGoogle').onclick = async () => {
   sessionStorage.setItem('yogaHolidayResume', JSON.stringify({pass: passOf(), start: $('hpStart').value}));
@@ -158,12 +163,14 @@ $('offerForm').addEventListener('submit', async e => {
     if (!session) { $('oPay').textContent = 'One moment…'; await signIn(); paint(); }
   } catch (err) { $('oErr').textContent = err.message; $('oPay').disabled = false; busy = false; paint(); return; }
   const u = session.user, name = nameOf(u) || $('oName').value.trim() || u.email, email = u.email;
+  const phone = u.user_metadata?.phone || knownPhone || $('oMob').value.trim() || $('oPhone').value.trim();
+  if (!$('oMobWrap').hidden && $('oMob').value.trim().replace(/\D/g, '').length < 8) { $('oErr').textContent = 'Please add your mobile number.'; $('oPay').disabled = false; busy = false; $('oMob').focus(); return; }
   $('oPay').textContent = 'Opening secure payment…';
   try {
     const token = session?.access_token || SB_KEY;
     const [r] = await Promise.all([fetch(SB_URL + '/functions/v1/yoga-checkout', {method: 'POST',
       headers: {apikey: SB_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
-      body: JSON.stringify({action: 'create', product: passOf(), start_date: start, name, email, phone: u.user_metadata?.phone || $('oPhone').value.trim(), return_url: location.href.split(/[?#]/)[0]})}), loadStripe()]);
+      body: JSON.stringify({action: 'create', product: passOf(), start_date: start, name, email, phone, return_url: location.href.split(/[?#]/)[0]})}), loadStripe()]);
     const body = await r.json().catch(() => ({}));
     if (!r.ok || !body.client_secret) throw new Error(body.error || 'ERROR');
     const stripe = Stripe(body.publishable_key);

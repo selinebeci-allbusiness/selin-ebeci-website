@@ -49,8 +49,14 @@ function paintWho() {
     box.innerHTML = `<p>Booking as <b>${esc(nameOf(user) || user.email)}</b></p><button class="link" id="cswitch" type="button">Not you?</button>`;
     $('cguest').hidden = true; $('cacct').hidden = true;
     prefill();
-    $('guestFields').hidden = !!($('fname').value.trim() && $('femail').value.trim());
+    /* Logged in (e.g. with Google) but no mobile number on file yet: ask for it here. */
+    const haveId = !!($('fname').value.trim() && $('femail').value.trim());
+    const needPhone = !window.yogaPhone && !user.user_metadata?.phone;
+    document.querySelectorAll('#guestFields .gf-id').forEach(el => el.hidden = haveId);
+    $('guestFields').hidden = haveId && !needPhone;
+    $('guestFields').dataset.needPhone = needPhone ? '1' : '';
   } else if (freeNow()) {
+    $('guestFields').dataset.needPhone = ''; document.querySelectorAll('#guestFields .gf-id').forEach(el => el.hidden = false);
     /* First Class Free: no password and no account. Just name, email and mobile, then book.
        The booking is saved to their email, so My Account shows it if they log in with that email later. */
     box.className = 'who out'; box.innerHTML = '';
@@ -63,6 +69,7 @@ function paintWho() {
       <button class="google" id="cgoogle" type="button">${GOOGLE_ICON}<span id="cGoogleLabel">Continue with Google</span></button></div>
       <div class="or big">or</div>`;
     $('cguest').hidden = true; $('cacct').hidden = false; $('guestFields').hidden = true;
+    $('guestFields').dataset.needPhone = ''; document.querySelectorAll('#guestFields .gf-id').forEach(el => el.hidden = false);
     setCMode(cmode);
   }
 }
@@ -126,10 +133,12 @@ $('form').addEventListener('submit', async e => {
 
 /* What the logged-in student has: their bookings, plans and passes. */
 async function loadStatus() {
-  window.yogaStatus = null; window.yogaBooked = []; window.yogaProducts = null;
+  window.yogaStatus = null; window.yogaBooked = []; window.yogaProducts = null; window.yogaPhone = null;
   if (user) {
     const bp = await sb.rpc('bookable_products');
     if (!bp.error) window.yogaProducts = bp.data;
+    const me = await sb.from('students').select('phone').maybeSingle();
+    window.yogaPhone = me.data?.phone || null;
     const bk = await sb.from('class_bookings').select('session_id').in('status', ['booked', 'attended']);
     window.yogaBooked = (bk.data || []).map(b => b.session_id);
     const [m, p] = await Promise.all([
@@ -159,6 +168,7 @@ async function loadStatus() {
     };
     window.yogaStatus = {classPkg: pkgAt(now), pkgAt, day, subscribed: mems.filter(x => !x.cancel_at).map(x => x.products.slug)};
   }
+  paintWho();
   document.dispatchEvent(new Event('yoga:status'));
 }
 window.yogaCancel = async (id, late) => {

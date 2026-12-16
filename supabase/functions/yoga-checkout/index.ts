@@ -30,7 +30,15 @@ async function isAdmin(userId: string | undefined) {
 async function studentFor(user: any, name: string, email: string, phone: string) {
   if (user) {
     const { data: s } = await db.from("students").select("*").eq("user_id", user.id).maybeSingle();
-    if (s) return s;
+    if (s) {
+      // A mobile number typed in the booking window is saved when the account has none yet (e.g. made with Google).
+      if (!s.phone && phone.trim()) {
+        await db.from("students").update({ phone: phone.trim() }).eq("id", s.id);
+        s.phone = phone.trim();
+        if (s.stripe_customer_id) await stripe("POST", "customers/" + s.stripe_customer_id, { phone: s.phone }).catch(() => {});
+      }
+      return s;
+    }
   }
   const em = email.trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) throw new Error("BAD_EMAIL");
