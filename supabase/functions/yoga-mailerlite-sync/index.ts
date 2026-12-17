@@ -11,7 +11,8 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
   auth: { persistSession: false }, db: { schema: "yoga" },
 });
 const ADD = "https://iypzxiwqxqbgjtlvvjbx.supabase.co/functions/v1/theme-emails?add=1";
-const OWN = new Set(["hello@selinebeci.com", "yoga@selinebeci.com", "selin@bloomyogaballina.com.au", "selin@selinebeci.com"]);
+const OWN = new Set(["hello@selinebeci.com", "yoga@selinebeci.com", "selin@bloomyogaballina.com.au", "selin@selinebeci.com",
+  "selin.ebeci@gmail.com", "selene.hare@gmail.com"]); // Selin's own and test addresses
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
 
 Deno.serve(async () => {
