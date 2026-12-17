@@ -46,6 +46,31 @@ function toText(h: string) {
 function plainLayout(body: string) {
   return `<!doctype html><html><body><div dir="ltr">${body}</div></body></html>`;
 }
+// Texts go through the same ClickSend account as the hypnotherapy reminders (CLICKSEND_USERNAME, CLICKSEND_API_KEY, SMS_FROM).
+function auPhone(raw: string) {
+  const d = String(raw ?? "").replace(/[^\d+]/g, "");
+  if (d.startsWith("+")) return d;
+  if (d.startsWith("61")) return "+" + d;
+  if (d.startsWith("0")) return "+61" + d.slice(1);
+  return d ? "+61" + d : "";
+}
+async function sendSms(raw: string, body: string) {
+  const user = Deno.env.get("CLICKSEND_USERNAME"), key = Deno.env.get("CLICKSEND_API_KEY"), to = auPhone(raw);
+  if (!user || !key || !to) return;
+  const from = Deno.env.get("SMS_FROM") || undefined;
+  const r = await fetch("https://rest.clicksend.com/v3/sms/send", {
+    method: "POST", headers: { Authorization: "Basic " + btoa(`${user}:${key}`), "Content-Type": "application/json" },
+    body: JSON.stringify({ messages: [{ source: "yoga", body, to, ...(from ? { from } : {}) }] }),
+  });
+  const j = await r.json().catch(() => ({}));
+  const st = j?.data?.messages?.[0]?.status;
+  if (!r.ok || (st && st !== "SUCCESS")) throw new Error(`sms ${r.status}: ${st ?? ""}`);
+}
+// After the offer email has gone: the text, once. A failed text never stops the email.
+async function offerText(o: any, m: any) {
+  if (o.kind !== "free_class_offer" || !m.sms || !m.phone) return null;
+  try { await sendSms(m.phone, m.sms); return null; } catch (e) { console.error("offer sms", (e as Error).message); return "Text not sent: " + (e as Error).message; }
+}
 const row = (k: string, v: string) =>
   `<tr><td style="padding:6px 0;color:${MUTED};width:42%">${esc(k)}</td><td style="padding:6px 0;font-weight:600">${v}</td></tr>`;
 const table = (rows: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0;border-top:1px solid ${LINE};border-bottom:1px solid ${LINE}">${rows}</table>`;
@@ -179,7 +204,7 @@ async function passFinished(o: any) {
 
 // After someone is checked in to their First Class Free: Selin's 3 Classes for $45 offer (her Bloom wording), sent once the class is over.
 async function freeClassOffer(o: any) {
-  const { data: st } = await db.from("students").select("first_name,email").eq("id", o.student_id).maybeSingle();
+  const { data: st } = await db.from("students").select("first_name,email,phone").eq("id", o.student_id).maybeSingle();
   if (!st) return null;
   const { data: had } = await db.from("student_passes").select("id,products!inner(slug)").eq("student_id", o.student_id).eq("products.slug", "3-for-45").limit(1);
   if (had?.length) return { skip: "already has a 3 Classes for $45" };
@@ -192,7 +217,10 @@ async function freeClassOffer(o: any) {
 <p>If you have any questions, just reply to this email. I read every one.</p>
 <p>See you on the mat soon,<br>xo Selin</p>
 <p>Selin Ebeci<br>Yoga with Selin at Coorabell Hall<br>0466 480 926<br>selinebeci.com/yoga</p>`);
-  return { to: st.email, subject: `${st.first_name ? st.first_name + ", lovely" : "Lovely"} to meet you today`, html, fromName: "Selin Ebeci" };
+  return { to: st.email, subject: `${st.first_name ? st.first_name + ", lovely" : "Lovely"} to meet you today`, html, fromName: "Selin Ebeci",
+    // Also a text, so they know the offer is waiting in their inbox (it may land in Gmail's Promotions tab).
+    sms: st.phone ? `Hi ${st.first_name || "there"}, lovely to have you in class today! Your 3 classes for $45 offer is in your inbox. Book here: www.selinebeci.com/yoga/three-for-45 xo Selin` : null,
+    phone: st.phone || null };
 }
 
 Deno.serve(async () => {
@@ -226,7 +254,7 @@ Deno.serve(async () => {
         try { gid = await sendGmail({ from: REPLY_TO, fromName: m.fromName || "Yoga with Selin", replyTo: REPLY_TO, to: m.to, subject: m.subject, html: m.html, text: toText(m.html) }); }
         catch (e) { console.error("gmail", (e as Error).message); }
         if (gid) {
-          await db.from("email_outbox").update({ status: "sent", sent_at: new Date().toISOString(), to_email: m.to, subject: m.subject, provider_id: gid, error: null }).eq("id", o.id);
+          await db.from("email_outbox").update({ status: "sent", sent_at: new Date().toISOString(), to_email: m.to, subject: m.subject, provider_id: gid, error: await offerText(o, m) }).eq("id", o.id);
           sent++; continue;
         }
       }
@@ -237,7 +265,7 @@ Deno.serve(async () => {
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j?.message || "Resend " + r.status);
-      await db.from("email_outbox").update({ status: "sent", sent_at: new Date().toISOString(), to_email: m.to, subject: m.subject, provider_id: j.id, error: null }).eq("id", o.id);
+      await db.from("email_outbox").update({ status: "sent", sent_at: new Date().toISOString(), to_email: m.to, subject: m.subject, provider_id: j.id, error: await offerText(o, m) }).eq("id", o.id);
       sent++;
     } catch (e) {
       const last = o.attempts + 1 >= 5;
