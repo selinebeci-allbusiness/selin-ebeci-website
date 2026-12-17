@@ -2,6 +2,8 @@
 // GET ?connect=<state>   -> Google's sign-in and permission screen (the state is kept in yoga.google_calendar)
 // GET ?code=..&state=..  -> Google comes back here: keeps the connection and makes the "Yoga with Selin" calendar.
 // GET ?status=<state>    -> whether it is connected
+// GET ?gmail=<state>     -> lets yoga-emails send the 3 for $45 offer through Gmail (yoga@selinebeci.com), so it reads as a
+//                           personal email (state: yoga.private_settings gmail_connect_state; the token is kept in gmail_refresh_token)
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { connection, gapi, REDIRECT, SCOPE } from "./gcal.ts";
 
@@ -11,8 +13,36 @@ const page = (title: string, text: string, status = 200) => new Response(`<!doct
 <div style="font-family:Georgia,serif;font-size:24px;color:#504D42">Yoga with Selin</div><h1 style="font-family:Georgia,serif;font-weight:400;font-size:22px">${title}</h1><p style="line-height:1.6">${text}</p></div></body></html>`,
   { status, headers: { "Content-Type": "text/html; charset=utf-8" } });
 
+const text = (t: string, status = 200) => new Response(t, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+const setting = async (key: string) => ((await db.from("private_settings").select("value").eq("key", key).maybeSingle()).data?.value as string) || "";
+
+// Gmail sending: its own connection, separate from the calendar one.
+async function gmail(u: URL) {
+  const want = await setting("gmail_connect_state");
+  const id = Deno.env.get("GOOGLE_CLIENT_ID"), secret = Deno.env.get("GOOGLE_CLIENT_SECRET");
+  if (u.searchParams.has("gmail")) {
+    if (!want || u.searchParams.get("gmail") !== want) return text("This link is not valid.", 404);
+    const g = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    g.search = new URLSearchParams({ client_id: id!, redirect_uri: REDIRECT, response_type: "code", scope: "https://www.googleapis.com/auth/gmail.send",
+      access_type: "offline", prompt: "consent", include_granted_scopes: "false", login_hint: "hello@selinebeci.com", state: "gmail." + want }).toString();
+    return Response.redirect(g.toString(), 302);
+  }
+  if (!want || u.searchParams.get("state") !== "gmail." + want) return text("This link is not valid.", 404);
+  if (u.searchParams.get("error")) return text("Gmail was not connected: Google didn't give permission. Nothing changed. You can try the link again.", 400);
+  const r = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ code: u.searchParams.get("code")!, client_id: id!, client_secret: secret!, redirect_uri: REDIRECT, grant_type: "authorization_code" }),
+  });
+  const t = await r.json();
+  if (!r.ok || !t.refresh_token) return text("Gmail was not connected (" + String(t.error_description || t.error || r.status) + "). Please try the link again.", 400);
+  await db.from("private_settings").upsert({ key: "gmail_refresh_token", value: t.refresh_token }, { onConflict: "key" });
+  await db.from("private_settings").delete().eq("key", "gmail_connect_state"); // the link works once
+  return text("Gmail connected. From now on, the 3 Classes for $45 offer email is sent through your Gmail as yoga@selinebeci.com. You can close this page.");
+}
+
 Deno.serve(async (req) => {
   const u = new URL(req.url);
+  if (u.searchParams.has("gmail") || (u.searchParams.get("state") || "").startsWith("gmail.")) return await gmail(u);
   const conn = await connection();
   const state = conn?.connect_state || "";
   const id = Deno.env.get("GOOGLE_CLIENT_ID"), secret = Deno.env.get("GOOGLE_CLIENT_SECRET");
