@@ -575,7 +575,9 @@ async function bookFree(name, email, phone) {
       $('fpay').textContent = 'Book my last free class';
       return;
     }
-    $('ferr').textContent = FREE_ERRORS[err.message] || 'Something went wrong and you are not booked yet. Please try again.';
+    /* An unexpected error: show a short reason so it can be looked into, and keep the details in the browser console. */
+    console.error('First Class Free booking failed', err);
+    $('ferr').textContent = FREE_ERRORS[err.message] || 'Something went wrong and you are not booked yet. Please try again. (' + String(err && (err.message || err.name) || 'unknown').slice(0, 80) + ')';
   }
 }
 
