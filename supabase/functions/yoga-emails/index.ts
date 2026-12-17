@@ -142,7 +142,7 @@ async function passFinished(o: any) {
     .in("slug", ["drop-in", "one-class-weekly", "unlimited-weekly"]).eq("is_active", true);
   const P: Record<string, any> = Object.fromEntries((prods || []).map((p: any) => [p.slug, p]));
   const blurb: Record<string, string> = {
-    "drop-in": "Join a single class whenever it suits you.",
+    "drop-in": "Join a single class whenever it suits you. Or just show up and pay $30 cash at the door, no booking needed.",
     "one-class-weekly": "A weekly subscription for one Coorabell class each week.",
     "unlimited-weekly": "A weekly subscription for unlimited Coorabell yoga classes.",
   };
