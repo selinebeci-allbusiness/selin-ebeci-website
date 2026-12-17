@@ -709,6 +709,8 @@ blockquote.definition cite { font-family: var(--body); font-style: normal; font-
 /* Yoga at Coorabell pages: their own menu (like Bloom Yoga Ballina's), a little tighter so it fits on one line. */
 .yoga-header .nav { gap: 22px; font-size: 14.5px; }
 .yoga-header .nav a { white-space: nowrap; }
+/* With the full menu showing, Selin and Ebeci sit close in on either side of it rather than out at the edges. */
+@media (min-width: 1241px) { .yoga-header { gap: 40px; } .yoga-header .name-left { justify-self: end; } .yoga-header .name-right { justify-self: start; } }
 .yoga-header .nav a.nav-login { padding: 6px 14px; border: 1px solid rgba(77,73,83,.36); border-radius: 999px; }
 .yoga-header .nav a.nav-cta { padding: 12px 18px; font-size: 12px; }
 @media (max-width: 1320px) { .yoga-header .nav { gap: 16px; font-size: 13.5px; } .yoga-header .nav a.nav-cta { padding: 11px 14px; font-size: 11px; letter-spacing: .08em; } }
