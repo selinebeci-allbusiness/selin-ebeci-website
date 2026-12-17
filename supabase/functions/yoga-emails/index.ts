@@ -44,8 +44,7 @@ function toText(h: string) {
 }
 // A plain, personal-looking email (no background, card or buttons), so Gmail is more likely to put it in Primary rather than Promotions.
 function plainLayout(body: string) {
-  return `<!doctype html><html><body style="margin:0;padding:16px;background:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#222222">
-<div style="max-width:600px">${body}</div></body></html>`;
+  return `<!doctype html><html><body><div dir="ltr">${body}</div></body></html>`;
 }
 const row = (k: string, v: string) =>
   `<tr><td style="padding:6px 0;color:${MUTED};width:42%">${esc(k)}</td><td style="padding:6px 0;font-weight:600">${v}</td></tr>`;
@@ -185,18 +184,15 @@ async function freeClassOffer(o: any) {
   const { data: had } = await db.from("student_passes").select("id,products!inner(slug)").eq("student_id", o.student_id).eq("products.slug", "3-for-45").limit(1);
   if (had?.length) return { skip: "already has a 3 Classes for $45" };
   const name = esc(st.first_name || "there");
+  // Written to read like a personal note from Selin, so Gmail puts it in Primary rather than Promotions:
+  // no sales words, one link, no pictures and a plain text signature.
   const html = plainLayout(`<p>Hi ${name},</p>
-<p>It was wonderful to spend time with you in class. We hope you enjoyed it!</p>
-<p>As a thank you for showing up and being part of the Yoga with Selin community at Coorabell Hall, we would love to extend a special offer:</p>
-<p><b>3 Class Pass for $45</b> (normally $90, you save $45)</p>
-<p>This offer is only valid for one week from now, but once booked, it never expires. Even if you are going away or have a specific start date in mind, you can still purchase this special one-time offer now and start when you are ready.</p>
-<p>We've reserved this offer for you for the next week only:</p>
-<p><a href="${PAGE}three-for-45/" style="color:#1a5fb4">Get my 3 Class Pass for $45</a></p>
-<p>We'll also be in your inbox each week with the theme for upcoming classes, so you always know what to expect before you arrive.</p>
-<p>We're always here if you have any questions or suggestions.</p>
-<p>Hope to see you back on the mat soon,</p>
-${SIGNATURE}`);
-  return { to: st.email, subject: `${st.first_name || "Hi"}, lovely to meet you today!`, html };
+<p>It was so lovely to have you in class today. I hope you enjoyed it and you're feeling good.</p>
+<p>If you'd like to keep coming, I'd love you to try <a href="${PAGE}three-for-45/">3 classes for $45</a>. It's usually $90, and the pass never expires, so you can start whenever it suits you. It's open to you for the next week.</p>
+<p>If you have any questions, just reply to this email. I read every one.</p>
+<p>See you on the mat soon,<br>xo Selin</p>
+<p>Selin Ebeci<br>Yoga with Selin at Coorabell Hall<br>0466 480 926<br>selinebeci.com/yoga</p>`);
+  return { to: st.email, subject: `${st.first_name ? st.first_name + ", lovely" : "Lovely"} to meet you today`, html, fromName: "Selin Ebeci" };
 }
 
 Deno.serve(async () => {
@@ -227,7 +223,7 @@ Deno.serve(async () => {
       // rather than Promotions. If Gmail isn't connected or fails, it goes the usual way.
       if (o.kind === "free_class_offer") {
         let gid: string | null = null;
-        try { gid = await sendGmail({ from: REPLY_TO, fromName: "Yoga with Selin", replyTo: REPLY_TO, to: m.to, subject: m.subject, html: m.html, text: toText(m.html) }); }
+        try { gid = await sendGmail({ from: REPLY_TO, fromName: m.fromName || "Yoga with Selin", replyTo: REPLY_TO, to: m.to, subject: m.subject, html: m.html, text: toText(m.html) }); }
         catch (e) { console.error("gmail", (e as Error).message); }
         if (gid) {
           await db.from("email_outbox").update({ status: "sent", sent_at: new Date().toISOString(), to_email: m.to, subject: m.subject, provider_id: gid, error: null }).eq("id", o.id);
@@ -237,7 +233,7 @@ Deno.serve(async () => {
       const r = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-        body: JSON.stringify({ from: FROM, to: [m.to], reply_to: REPLY_TO, subject: m.subject, html: m.html, text: toText(m.html) }),
+        body: JSON.stringify({ from: m.fromName ? `${m.fromName} <${REPLY_TO}>` : FROM, to: [m.to], reply_to: REPLY_TO, subject: m.subject, html: m.html, text: toText(m.html) }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j?.message || "Resend " + r.status);
