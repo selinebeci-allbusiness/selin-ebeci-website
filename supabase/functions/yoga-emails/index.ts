@@ -5,6 +5,7 @@
 // Triggered by the database whenever an email is queued (and every 5 minutes for retries); it only sends what is queued.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { gapi, ready } from "./gcal.ts";
+import { SIGNATURE } from "./signature.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false }, db: { schema: "yoga" } });
 const FROM = "Yoga with Selin <yoga@selinebeci.com>";
@@ -53,7 +54,7 @@ async function receipt(o: any) {
     row("Reference", esc(ref))) +
     (renewal ? `<p>Your ${esc(pr.name)} renews automatically each ${esc(pr.billing_interval)}. Cancel anytime yourself in <a href="${ACCOUNT}" style="color:${OLIVE}">My Account</a>. No contracts, no setup fee, no obligations.</p>` : "") +
     `<p><a href="${PAGE}#classes" style="display:inline-block;background:${OLIVE};color:#fff;text-decoration:none;border-radius:10px 0;padding:12px 22px;font-size:15px;font-weight:600">Book your classes</a></p>` +
-    `<p>You can see your plans and classes any time in <a href="${ACCOUNT}" style="color:${OLIVE}">My Account</a>.</p><p>With love,<br>Selin</p>`);
+    `<p>You can see your plans and classes any time in <a href="${ACCOUNT}" style="color:${OLIVE}">My Account</a>.</p>${SIGNATURE}`);
   return { to: st?.email, subject: `Your receipt from Yoga with Selin – ${pr?.name || "purchase"}`, html };
 }
 
@@ -82,7 +83,7 @@ async function booking(o: any) {
     `<p><b>Can't make it?</b> Move your class to another day or cancel it here, no login needed:</p>
 <p><a href="${PAGE}manage/?b=${(b as any).manage_token}" style="display:inline-block;background:${OLIVE};color:#fff;text-decoration:none;border-radius:10px 0;padding:12px 22px;font-size:15px;font-weight:600">Change or cancel my booking</a></p>` +
     (b.paid_with === "intro_offer" ? "" : `<p style="font-size:13px;color:${MUTED}">Cancel 12 or more hours before the class and it goes back to your plan; later than that is a late cancel.</p>`) +
-    `<p>With love,<br>Selin</p>`);
+    `${SIGNATURE}`);
   const when = new Intl.DateTimeFormat("en-AU", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" }).format(new Date(c.starts_at));
   const where = (loc?.name ? loc.name + ", " : "") + (loc?.address || "565 Coolamon Scenic Drive, Coorabell NSW 2479");
   const who = [st?.first_name].filter(Boolean).join(" ") || st?.email || "";
@@ -159,7 +160,7 @@ async function passFinished(o: any) {
 <p>You've just booked the last class of your ${esc(passName)}. I hope you're enjoying your time on the mat at Coorabell Hall!</p>
 <p>To keep coming to class, choose the option that suits you best. Each button opens the timetable with that plan ready to go:</p>` +
     option("drop-in") + option("one-class-weekly") + option("unlimited-weekly") +
-    `<p>If you're not sure which is right for you, just reply to this email and I'll help.</p><p>With love,<br>Selin</p>`);
+    `<p>If you're not sure which is right for you, just reply to this email and I'll help.</p>${SIGNATURE}`);
   return { to: st?.email, subject: `Your ${passName} is complete – here's how to keep going`, html };
 }
 
@@ -180,7 +181,7 @@ async function freeClassOffer(o: any) {
 <p>We'll also be in your inbox each week with the theme for upcoming classes, so you always know what to expect before you arrive.</p>
 <p>We're always here if you have any questions or suggestions.</p>
 <p>Hope to see you back on the mat soon,</p>
-<p>Selin<br><span style="color:${MUTED}">Yoga with Selin · Coorabell Hall<br>yoga@selinebeci.com · selinebeci.com/yoga</span></p>`);
+${SIGNATURE}`);
   return { to: st.email, subject: `${st.first_name || "Hi"}, lovely to meet you today!`, html };
 }
 
