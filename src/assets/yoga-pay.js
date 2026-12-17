@@ -16,6 +16,8 @@
     parent.appendChild(lock);
     const inp = wrap.querySelector('input'), hint = wrap.querySelector('.pay-mobile-hint');
     inp.value = o.phone || '';
+    /* Already have their mobile (e.g. from their First Class Free): don't show the box, go straight to payment. */
+    if (valid(o.phone)) wrap.hidden = true;
     let checkoutId = null, saved = (o.phone || '').trim();
     const say = (t, err) => { hint.textContent = t || ''; hint.classList.toggle('err', !!err); };
     const place = () => { lock.style.top = o.mount.offsetTop + 'px'; lock.style.height = Math.max(o.mount.offsetHeight, 420) + 'px'; };

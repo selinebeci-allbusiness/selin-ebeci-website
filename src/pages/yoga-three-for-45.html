@@ -102,6 +102,8 @@ $('offerForm').addEventListener('submit', async e => {
     if (!session) { $('oPay').textContent = 'One moment…'; await signIn(); paint(); }
   } catch (err) { $('oErr').textContent = err.message; $('oPay').disabled = false; busy = false; paint(); return; }
   const u = session.user, name = nameOf(u) || $('oName').value.trim() || u.email, email = u.email;
+  /* Their mobile from the First Class Free booking: look it up first, so it isn't asked again. */
+  if (!knownPhone) { try { knownPhone = (await sb.from('students').select('phone').maybeSingle()).data?.phone || null; } catch { /* asked below */ } }
   const phone = knownPhone || u.user_metadata?.phone || $('oPhone').value.trim();
   if (embedded) embedded.destroy(); embedded = null; $('oStripe').innerHTML = '';
   $('offerForm').hidden = true; $('oPaybox').hidden = false; $('oPaybox').scrollIntoView({behavior: 'smooth', block: 'start'});
