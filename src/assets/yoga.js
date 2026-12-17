@@ -119,12 +119,19 @@ async function load() {
         if (where) where.checked = true;
         total();
         if (!['first-class-free', 'my-package'].includes(resume.opt)) resumeToPayment();
+        /* Back from Google for a First Class Free as a local: confirm the booking straight away. */
+        if (resume.opt === 'first-class-free' && resume.where === 'local') resumeFreeBooking();
       }
     }
   }
 }
 
 /* After Google sign-in: wait until the login has loaded (name and email filled in), then continue to payment. */
+function resumeFreeBooking(tries = 0) {
+  const ready = window.yogaStatus && $('fname').value.trim() && $('femail').value.trim() && !$('rest').inert;
+  if (ready) { if ($('sheet').classList.contains('open') && $('paydone').style.display !== 'block') $('form').requestSubmit(); return; }
+  if (tries < 40) setTimeout(() => resumeFreeBooking(tries + 1), 250);
+}
 function resumeToPayment(tries = 0) {
   if (!$('sheet').classList.contains('open')) return;
   if (window.yogaStatus && $('fname').value.trim() && $('femail').value.trim()) { $('form').requestSubmit(); return; }

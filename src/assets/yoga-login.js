@@ -51,7 +51,8 @@ function paintWho() {
     prefill();
     /* Logged in (e.g. with Google) but no mobile number on file yet: ask for it here. */
     const haveId = !!($('fname').value.trim() && $('femail').value.trim());
-    const needPhone = !window.yogaPhone && !user.user_metadata?.phone;
+    /* A First Class Free never asks for a mobile once they're logged in (e.g. with Google): it just books. */
+    const needPhone = !freeNow() && !window.yogaPhone && !user.user_metadata?.phone;
     document.querySelectorAll('#guestFields .gf-id').forEach(el => el.hidden = haveId);
     $('guestFields').hidden = haveId && !needPhone;
     $('guestFields').dataset.needPhone = needPhone ? '1' : '';
