@@ -113,7 +113,11 @@ async function load() {
       /* They had already chosen a paid option (e.g. a Drop In while on holiday): pick it again and go straight to payment. */
       const pick = resume.opt && document.querySelector(`input[name=opt][value="${CSS.escape(resume.opt)}"]`);
       if (pick && $('sheet').classList.contains('open') && $('paydone').style.display !== 'block') {
-        pick.checked = true; total();
+        pick.checked = true;
+        /* The "I live locally" answer for the First Class Free, so they don't have to give it again. */
+        const where = resume.where && document.querySelector(`input[name=where][value="${CSS.escape(resume.where)}"]`);
+        if (where) where.checked = true;
+        total();
         if (!['first-class-free', 'my-package'].includes(resume.opt)) resumeToPayment();
       }
     }

@@ -60,7 +60,10 @@ function paintWho() {
     $('guestFields').dataset.needPhone = ''; $('guestFields').classList.remove('only-phone'); document.querySelectorAll('#guestFields .gf-id').forEach(el => el.hidden = false);
     /* First Class Free: no password and no account. Just name, email and mobile, then book.
        The booking is saved to their email, so My Account shows it if they log in with that email later. */
-    box.className = 'who out'; box.innerHTML = '';
+    box.className = 'who out';
+    box.innerHTML = `<div class="lopt"><p class="lopt-h" id="cOpt1">Quickest: create your account with Google</p>
+      <button class="google" id="cgoogle" type="button">${GOOGLE_ICON}<span id="cGoogleLabel">Create account with Google</span></button></div>
+      <div class="or big">or just add your details</div>`;
     $('cguest').hidden = false;
     $('cguest').innerHTML = 'Been here before? <button class="link" id="clogin" type="button" style="padding:0">Log in</button>';
     $('cacct').hidden = true; $('guestFields').hidden = false;
@@ -205,7 +208,8 @@ document.addEventListener('click', async e => {
     /* Remember the class, the booking mode (free / holiday) and the chosen option, so the booking carries on after Google. */
     if ($('sheet').classList.contains('open') && $('sheet').dataset.id) sessionStorage.setItem('yogaResume', JSON.stringify({
       id: $('sheet').dataset.id, mode: new URLSearchParams(location.search).get('offer') || 'all',
-      opt: document.querySelector('input[name=opt]:checked')?.value || null}));
+      opt: document.querySelector('input[name=opt]:checked')?.value || null,
+      where: document.querySelector('input[name=where]:checked')?.value || null}));
     const { error } = await sb.auth.signInWithOAuth({provider: 'google', options: {redirectTo: here()}});
     if (error) { (t.id === 'agoogle' ? $('aerr') : $('ferr')).textContent = 'Google sign-in is not available yet. Please use your email for now.'; }
   } else if (t.id === 'aforgot') {
