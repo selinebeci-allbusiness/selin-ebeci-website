@@ -126,10 +126,17 @@ async function load() {
   }
 }
 
-/* After Google sign-in: wait until the login has loaded (name and email filled in), then continue to payment. */
+/* After Google sign-in: wait until the login has loaded (name and email filled in), then book the free class.
+   If there's no mobile on file yet, stop at the mobile field instead, so they add it and press Book. */
 function resumeFreeBooking(tries = 0) {
   const ready = window.yogaStatus && $('fname').value.trim() && $('femail').value.trim() && !$('rest').inert;
-  if (ready) { if ($('sheet').classList.contains('open') && $('paydone').style.display !== 'block') $('form').requestSubmit(); return; }
+  if (ready) {
+    if (!$('sheet').classList.contains('open') || $('paydone').style.display === 'block') return;
+    if ($('guestFields').dataset.needPhone && $('fphone').value.trim().replace(/\D/g, '').length < 8) {
+      $('ferr').textContent = 'Last step: add your mobile number, then press Book.'; $('fphone').focus(); return;
+    }
+    $('form').requestSubmit(); return;
+  }
   if (tries < 40) setTimeout(() => resumeFreeBooking(tries + 1), 250);
 }
 function resumeToPayment(tries = 0) {
