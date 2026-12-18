@@ -35,6 +35,7 @@
     if (!valid(inp.value)) setTimeout(() => inp.focus(), 60);
     o.open(valid(inp.value) ? inp.value.trim() : '')
       .then(id => { checkoutId = id; paint(); setTimeout(place, 1500); })
-      .catch(e => { lock.hidden = true; say(e.message, true); });
+      /* The payment couldn't open (e.g. the 3 for $45 offer isn't open for this account): say why, clearly, where the payment form would be. */
+      .catch(e => { lock.remove(); wrap.hidden = true; const m = document.createElement('p'); m.className = 'pay-error'; m.textContent = e.message; o.mount.replaceChildren(m); o.mount.style.minHeight = '0'; });
   };
 })();
