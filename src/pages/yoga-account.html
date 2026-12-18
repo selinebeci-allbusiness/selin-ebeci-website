@@ -94,7 +94,9 @@ async function load() {
       const sub = [price, 'since ' + day(m.started_at), 'cancelled: no more charges', 'you can book classes until ' + day(m.cancel_at)].filter(Boolean).join(' · ');
       return `<div class="card"><div><b>${esc(p.name)}</b><span>${esc(sub)}</span></div><div class="side"><span class="ytag">Ending</span><button class="cancel" type="button" data-keepplan="${esc(m.id)}">Keep my plan</button></div></div>`;
     }
-    const sub = [price, 'since ' + day(m.started_at), m.current_period_end ? 'renews ' + day(m.current_period_end) : ''].filter(Boolean).join(' · ');
+    /* A plan bought ahead: it starts (and the first payment is taken) on its first day. */
+    const ahead = m.started_at && m.started_at > now;
+    const sub = [price, (ahead ? 'starts ' : 'since ') + day(m.started_at), ahead ? 'first payment ' + day(m.started_at) : m.current_period_end ? 'renews ' + day(m.current_period_end) : ''].filter(Boolean).join(' · ');
     if (m.status !== 'active') return card(p.name, sub, m.status);
     return `<div class="card"><div><b>${esc(p.name)}</b><span>${esc(sub)}</span></div><div class="side"><span class="ytag">Active</span><button class="cancel" type="button" data-cancelplan="${esc(m.id)}" data-name="${esc(p.name)}" data-end="${esc(m.current_period_end ? day(m.current_period_end) : '')}">Cancel plan</button></div></div>`;
   });

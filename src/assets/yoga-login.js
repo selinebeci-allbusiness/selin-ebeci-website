@@ -147,7 +147,7 @@ async function loadStatus() {
     const bk = await sb.from('class_bookings').select('session_id').in('status', ['booked', 'attended']);
     window.yogaBooked = (bk.data || []).map(b => b.session_id);
     const [m, p] = await Promise.all([
-      sb.from('memberships').select('status,cancel_at,products(name,kind,slug,credits)').eq('status', 'active'),
+      sb.from('memberships').select('status,started_at,cancel_at,products(name,kind,slug,credits)').eq('status', 'active'),
       sb.from('student_passes').select('credits_total,credits_used,starts_at,expires_at,status,products(name,kind,slug,applies_to)').eq('status', 'active')
     ]);
     const now = new Date().toISOString();
@@ -155,8 +155,9 @@ async function loadStatus() {
     const day = d => new Date(d).toLocaleDateString('en-AU', {day: 'numeric', month: 'long', timeZone: 'Australia/Sydney'});
     const usable = (p.data || []).filter(x => (x.products?.applies_to || ['class']).includes('class') && (['drop_in', 'class_pass'].includes(x.products?.kind) || x.products?.slug === '3-for-45') && (!x.expires_at || x.expires_at > now));
     const t = d => new Date(d).getTime();
-    /* A cancelled plan still covers classes before the end of its paid week (cancel_at). */
-    const until = (x, at) => !x.cancel_at || t(at) < t(x.cancel_at);
+    /* A plan covers classes from the day it starts (a plan bought ahead starts later), and a cancelled plan
+       still covers classes before the end of its paid week (cancel_at). */
+    const until = (x, at) => (!x.started_at || t(at) >= t(x.started_at)) && (!x.cancel_at || t(at) < t(x.cancel_at));
     const covers = (x, at) => x.credits_total == null
       ? (!x.starts_at || t(x.starts_at) <= t(at)) && (!x.expires_at || t(at) < t(x.expires_at))
       : x.credits_used < x.credits_total && (!x.expires_at || t(at) < t(x.expires_at));

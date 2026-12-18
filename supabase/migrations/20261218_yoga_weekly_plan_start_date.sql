@@ -1,0 +1,7 @@
+-- Weekly plans (One Class a Week, Unlimited) can be bought on their own from /yoga/plans with a first day.
+-- Applied with in-place replace() edits of the live functions (see the session notes):
+--  1. yoga.stripe_fulfill_checkout: memberships.started_at = start_date (Ballina midnight) when it is a future day, else now().
+--  2. yoga.book_class_with_my_package: a weekly plan only covers classes on or after memberships.started_at
+--     (added "(m.started_at is null or s.starts_at >= m.started_at)" to both membership lookups).
+-- Stripe side (yoga-checkout): the first payment is taken on the first day (trial_end, or billing_cycle_anchor
+-- when the first day is less than 48 hours away), so nothing is charged before the plan starts.

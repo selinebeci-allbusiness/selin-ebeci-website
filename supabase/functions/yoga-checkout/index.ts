@@ -4,6 +4,8 @@
 // POST {action:"create", session_id, product, student_id} with an admin's login      -> app.selinebeci.com taking a card at the door:
 //      the 7-day booking window doesn't apply and the class can be booked until it ends (capacity still does).
 // POST {action:"create", product: "3-for-45"|"holiday-1-week"|"holiday-2-week", start_date?, ...} -> a pass on its own
+// POST {action:"create", product: "one-class-weekly"|"unlimited-weekly", start_date, ...}  -> a weekly plan on its own
+//      (/yoga/plans), starting on the day chosen: the first weekly payment is taken that day, not before.
 // POST {action:"upgrade", session_id} with a student's login                       -> One Class a Week to Unlimited (see upgrade())
 // POST {action:"cancel_plan"|"keep_plan", membership_id} with a student's login     -> My Account: stop or keep a weekly plan
 // POST {action:"status", checkout_id}                                                -> {status, ...}
@@ -59,8 +61,10 @@ async function studentFor(user: any, name: string, email: string, phone: string)
 //  - Holiday Passes (holiday-1-week, holiday-2-week): unlimited classes for 7 or 14 days from a day the buyer picks
 //    (today up to 6 months ahead, Ballina time).
 const PASS_ONLY = ["3-for-45", "holiday-1-week", "holiday-2-week"];
+const PLANS = ["one-class-weekly", "unlimited-weekly"];
 async function createOffer(req: Request, b: any) {
   const slug = String(b.product || "");
+  if (PLANS.includes(slug)) return await createPlan(req, b, slug);
   if (!PASS_ONLY.includes(slug)) return json({ error: "BAD_PRODUCT" }, 400);
   const { data: prod } = await db.from("products").select("*").eq("slug", slug).eq("is_active", true).maybeSingle();
   if (!prod || prod.price_cents <= 0) return json({ error: "BAD_PRODUCT" }, 400);
@@ -102,6 +106,67 @@ async function createOffer(req: Request, b: any) {
         : "3 classes with Selin at Coorabell Hall. Never expires." } } } },
     metadata, payment_intent_data: { metadata, description: `${prod.name} \u2013 Yoga with Selin, Coorabell Hall` },
     payment_method_types: { 0: "card" }, // card fields show straight away (Apple Pay / Google Pay still offered)
+    ui_mode: "embedded_page", redirect_on_completion: "if_required",
+    return_url: ret.toString() + "?paid={CHECKOUT_SESSION_ID}",
+    expires_at: Math.floor(Date.now() / 1000) + 30 * 60, locale: "en",
+  });
+  return json({ client_secret: cs.client_secret, checkout_id: cs.id, publishable_key: await publishableKey() });
+}
+
+// A weekly plan bought on its own (/yoga/plans): it starts on a day they choose (today up to 3 months ahead, and not
+// before classes begin on 19 January 2027). Nothing is charged before then: the first weekly payment is taken on the
+// first day (a Stripe trial up to that day, or a billing anchor when it is less than 48 hours away), then every week.
+async function createPlan(req: Request, b: any, slug: string) {
+  const { data: prod } = await db.from("products").select("*").eq("slug", slug).eq("is_active", true).maybeSingle();
+  if (!prod || prod.price_cents <= 0 || !prod.billing_interval) return json({ error: "BAD_PRODUCT" }, 400);
+  const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney" }).format(d);
+  const today = day(new Date()), first = today < "2027-01-19" ? "2027-01-19" : today, max = day(new Date(Date.now() + 92 * 864e5));
+  const start = /^\d{4}-\d{2}-\d{2}$/.test(b.start_date || "") ? b.start_date : first;
+  if (start < first || start > (max < first ? first : max)) return json({ error: "BAD_START_DATE" }, 400);
+  const user = await userFor(req);
+  const student = await studentFor(user, b.name || "", b.email || "", b.phone || "");
+  // One weekly plan at a time (One Class a Week can switch to Unlimited from the booking window).
+  const { data: plans } = await db.from("products").select("id").in("slug", PLANS);
+  const { data: on } = await db.from("memberships").select("id").eq("student_id", student.id).in("product_id", (plans || []).map((x: any) => x.id))
+    .in("status", ["active", "past_due", "paused"]).is("cancel_at", null).limit(1);
+  if (on?.length) return json({ error: "ALREADY_SUBSCRIBED" }, 400);
+  let customer = student.stripe_customer_id;
+  if (!customer) {
+    const c = await stripe("POST", "customers", {
+      email: student.email, name: [student.first_name, student.last_name].filter(Boolean).join(" "),
+      phone: student.phone || undefined, metadata: { yoga_student_id: student.id, site: SITE },
+    });
+    customer = c.id;
+    await db.from("students").update({ stripe_customer_id: customer }).eq("id", student.id).is("stripe_customer_id", null);
+  }
+  let ret: URL;
+  try { ret = new URL(b.return_url); } catch { ret = new URL(HOME); }
+  if (!RETURN_HOSTS.includes(ret.hostname) && ret.hostname !== "localhost") ret = new URL(HOME);
+  ret.hash = ""; ret.search = "";
+  const metadata: Record<string, string> = { site: SITE, student_id: student.id, product_id: prod.id, start_date: start };
+  const startText = new Intl.DateTimeFormat("en-AU", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" })
+    .format(new Date(start + "T12:00:00Z"));
+  // The first day at 6am Ballina time (the first class of any day is later than that).
+  const [y, m, d] = start.split("-").map(Number);
+  let at = Date.UTC(y, m - 1, d, 6) - 11 * 3600e3;
+  const off = (t: number) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "Australia/Sydney", hourCycle: "h23",
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+    return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute) - t; };
+  at = Date.UTC(y, m - 1, d, 6) - off(at);
+  const subData: Record<string, unknown> = { metadata, description: `${prod.name} \u2013 Yoga with Selin, Coorabell Hall` };
+  const later = start > today && at > Date.now() + 3600e3;
+  if (later && at >= Date.now() + 48 * 3600e3 + 600e3) subData.trial_end = Math.floor(at / 1000);
+  else if (later) { subData.billing_cycle_anchor = Math.floor(at / 1000); subData.proration_behavior = "none"; }
+  const what = prod.credits == null ? "Unlimited classes at Coorabell Hall" : "One class each week at Coorabell Hall";
+  const cs = await stripe("POST", "checkout/sessions", {
+    mode: "subscription", customer, client_reference_id: student.id,
+    line_items: { 0: { quantity: 1, price_data: { currency: (prod.currency || "AUD").toLowerCase(), unit_amount: prod.price_cents,
+      recurring: { interval: prod.billing_interval },
+      product_data: { name: `${prod.name} \u00b7 Yoga with Selin, Coorabell Hall`,
+        description: later ? `${what}, starting ${startText}. Your first weekly payment is on ${startText}. Cancel any time.`
+          : `${what}, starting today. Billed weekly, cancel any time.` } } } },
+    metadata, subscription_data: subData,
+    payment_method_types: { 0: "card" },
     ui_mode: "embedded_page", redirect_on_completion: "if_required",
     return_url: ret.toString() + "?paid={CHECKOUT_SESSION_ID}",
     expires_at: Math.floor(Date.now() / 1000) + 30 * 60, locale: "en",
@@ -304,10 +369,11 @@ Deno.serve(async (req) => {
       if (r?.status === "no_class" || (r?.already && r?.status === "not_booked")) {
         const cs = await stripe("GET", "checkout/sessions/" + b.checkout_id);
         if (!cs.metadata?.class_session_id) {
-          const { data: py } = await db.from("payments").select("products(name,kind),student_passes!payments_student_pass_id_fkey(starts_at,expires_at)")
+          const { data: py } = await db.from("payments").select("products(name,kind),student_passes!payments_student_pass_id_fkey(starts_at,expires_at),memberships(started_at)")
             .eq("stripe_checkout_session_id", b.checkout_id).maybeSingle();
           return json({ status: "paid", product: (py as any)?.products?.name, kind: (py as any)?.products?.kind,
-            starts_at: (py as any)?.student_passes?.starts_at ?? null, expires_at: (py as any)?.student_passes?.expires_at ?? null });
+            starts_at: (py as any)?.student_passes?.starts_at ?? (py as any)?.memberships?.started_at ?? null,
+            expires_at: (py as any)?.student_passes?.expires_at ?? null });
         }
       }
       if (r?.status === "booked" || r?.status === "not_booked") {

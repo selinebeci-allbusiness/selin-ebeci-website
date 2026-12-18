@@ -167,7 +167,7 @@ async function calendarCancel(o: any) {
   return { calendar: true, to: (b as any).students?.email || "(student)", subject: "Calendar invite cancelled", provider_id: "gcal-cancel:" + b.gcal_event_id };
 }
 
-// When the 3 Classes for $45 is used up: the ways to keep coming, each opening the timetable with that plan ready.
+// When the 3 Classes for $45 is used up: the ways to keep coming (a Drop In on the timetable, or join a weekly plan straight away).
 async function passFinished(o: any) {
   const { data: sp } = await db.from("student_passes").select("id,students(first_name,email,phone),products(name)").eq("id", o.student_pass_id).maybeSingle();
   if (!sp) return null;
@@ -181,6 +181,13 @@ async function passFinished(o: any) {
     "one-class-weekly": "A weekly subscription for one Coorabell class each week.",
     "unlimited-weekly": "A weekly subscription for unlimited Coorabell yoga classes.",
   };
+  // Drop In opens the timetable (it is bought with a class); the weekly plans open /yoga/plans, where they can join
+  // straight away and choose the day their plan starts, without booking a class first.
+  const LINK: Record<string, [string, string]> = {
+    "drop-in": [`${PAGE}?package=drop-in#classes`, "Book a Drop In"],
+    "one-class-weekly": [`${PAGE}plans?plan=one-class-weekly#buy`, "Join One Class a Week"],
+    "unlimited-weekly": [`${PAGE}plans?plan=unlimited-weekly#buy`, "Join Unlimited"],
+  };
   const option = (slug: string) => {
     const p = P[slug];
     if (!p) return "";
@@ -188,13 +195,13 @@ async function passFinished(o: any) {
     return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 12px;background:#fff;border-radius:12px 0"><tr>
 <td style="padding:14px 16px"><div style="font-weight:700;font-size:16px">${esc(p.name)} <span style="color:${OLIVE}">${esc(price)}</span></div>
 <div style="font-size:14px;color:${MUTED};padding:4px 0 10px">${esc(blurb[slug])}</div>
-<a href="${PAGE}?package=${slug}#classes" style="display:inline-block;background:${OLIVE};color:#fff;text-decoration:none;border-radius:10px 0;padding:8px 16px;font-size:14px;font-weight:600">Book with ${esc(p.name)}</a></td></tr></table>`;
+<a href="${LINK[slug][0]}" style="display:inline-block;background:${OLIVE};color:#fff;text-decoration:none;border-radius:10px 0;padding:8px 16px;font-size:14px;font-weight:600">${LINK[slug][1]}</a></td></tr></table>`;
   };
   const html = layout("Keep your practice going", `<p>Hi ${esc(st?.first_name || "there")},</p>
 <p>That was the last class of your ${esc(passName)}. I hope you've enjoyed your time on the mat at Coorabell Hall!</p>
-<p>To keep coming to class, choose the option that suits you best. Each button opens the timetable with that plan ready to go:</p>` +
+<p>To keep coming to class, choose the option that suits you best. You can join a weekly plan straight from the buttons below and choose the day it starts, without booking a class first:</p>` +
     option("drop-in") + option("one-class-weekly") + option("unlimited-weekly") +
-    `<p>Click <b>Book now</b> next to the class you'd like to book to see all the options to choose from.</p>` +
+    `<p>Or go to the <a href="${PAGE}#classes" style="color:${OLIVE}">timetable</a> and click <b>Book now</b> next to the class you'd like to book to see all the options to choose from.</p>` +
     `<p>If you're not sure which is right for you, just reply to this email and I'll help.</p>${SIGNATURE}`);
   // Also a text with the options, so they see them straight away.
   const short = (slug: string, label: string) => P[slug] ? `${label} ${money(P[slug].price_cents)}${P[slug].billing_interval ? "/wk" : ""}` : "";
