@@ -156,9 +156,9 @@ async function load() {
     </dl></div>`], '', true) +
     section('Upcoming classes', upcoming, 'No classes booked yet. <a href="/yoga/#classes">Book a class</a>.') +
     section('Weekly plans', memberships, 'No weekly plan yet.') +
-    section('Drop Ins', sortHtml(activePkgs), 'No unused Drop Ins.') +
     section('Past classes', past, 'Your past classes will show here.') +
-    section('Past plans', sortHtml(pastPkgs), 'Your finished plans will show here.');
+    /* Every pass (3 for $45, each Drop In, Holiday Passes) shows here, with the ones still usable first (tagged Active). */
+    section('Past plans', [...sortHtml(activePkgs), ...sortHtml(pastPkgs)], 'Your plans will show here.');
 }
 /* Cancel an upcoming class (only offered 12+ hours ahead): ask once, then cancel and reload the lists. */
 $('out').addEventListener('click', async e => {
