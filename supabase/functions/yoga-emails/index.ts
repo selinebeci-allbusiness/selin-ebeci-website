@@ -198,11 +198,12 @@ async function passFinished(o: any) {
 <p>That was the last class of your ${esc(passName)}. I hope you've enjoyed your time on the mat at Coorabell Hall!</p>
 <p>To keep coming to class, choose the option that suits you best. Each button opens the timetable with that plan ready to go:</p>` +
     option("drop-in") + option("one-class-weekly") + option("unlimited-weekly") +
+    `<p>Click <b>Book now</b> next to the class you'd like to book to see all the options to choose from.</p>` +
     `<p>If you're not sure which is right for you, just reply to this email and I'll help.</p>${SIGNATURE}`);
   // Also a text with the options, so they see them straight away.
   const short = (slug: string, label: string) => P[slug] ? `${label} ${money(P[slug].price_cents)}${P[slug].billing_interval ? "/wk" : ""}` : "";
   const opts = [short("drop-in", "Drop In"), short("one-class-weekly", "One Class a Week"), short("unlimited-weekly", "Unlimited")].filter(Boolean);
-  const sms = st?.phone ? `Hi ${st.first_name || "there"}, that was the last class on your ${passName}! To keep coming: ${opts.join(", ")}. All the details are in your email, or book at www.selinebeci.com/yoga xo Selin` : null;
+  const sms = st?.phone ? `Hi ${st.first_name || "there"}, that was the last class on your ${passName}! To keep coming: ${opts.join(", ")}. At www.selinebeci.com/yoga, click Book now next to the class you'd like to book to see all the options to choose from. xo Selin` : null;
   return { to: st?.email, subject: `Your ${passName} is complete – here's how to keep going`, html, sms, phone: st?.phone || null };
 }
 
