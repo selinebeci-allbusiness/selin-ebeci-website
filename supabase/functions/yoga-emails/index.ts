@@ -66,9 +66,9 @@ async function sendSms(raw: string, body: string) {
   const st = j?.data?.messages?.[0]?.status;
   if (!r.ok || (st && st !== "SUCCESS")) throw new Error(`sms ${r.status}: ${st ?? ""}`);
 }
-// After the offer email has gone: the text, once. A failed text never stops the email.
+// After an offer email has gone (3 for $45, or the options when a 3 for $45 is finished): its text, once. A failed text never stops the email.
 async function offerText(o: any, m: any) {
-  if (o.kind !== "free_class_offer" || !m.sms || !m.phone) return null;
+  if (!["free_class_offer", "pass_finished"].includes(o.kind) || !m.sms || !m.phone) return null;
   try { await sendSms(m.phone, m.sms); return null; } catch (e) { console.error("offer sms", (e as Error).message); return "Text not sent: " + (e as Error).message; }
 }
 const row = (k: string, v: string) =>
@@ -173,7 +173,7 @@ async function calendarCancel(o: any) {
 
 // When the 3 Classes for $45 is used up: the ways to keep coming, each opening the timetable with that plan ready.
 async function passFinished(o: any) {
-  const { data: sp } = await db.from("student_passes").select("id,students(first_name,email),products(name)").eq("id", o.student_pass_id).maybeSingle();
+  const { data: sp } = await db.from("student_passes").select("id,students(first_name,email,phone),products(name)").eq("id", o.student_pass_id).maybeSingle();
   if (!sp) return null;
   const st: any = (sp as any).students;
   const passName = (sp as any).products?.name || "class pass";
@@ -195,11 +195,15 @@ async function passFinished(o: any) {
 <a href="${PAGE}?package=${slug}#classes" style="display:inline-block;background:${OLIVE};color:#fff;text-decoration:none;border-radius:10px 0;padding:8px 16px;font-size:14px;font-weight:600">Book with ${esc(p.name)}</a></td></tr></table>`;
   };
   const html = layout("Keep your practice going", `<p>Hi ${esc(st?.first_name || "there")},</p>
-<p>You've just booked the last class of your ${esc(passName)}. I hope you're enjoying your time on the mat at Coorabell Hall!</p>
+<p>That was the last class of your ${esc(passName)}. I hope you've enjoyed your time on the mat at Coorabell Hall!</p>
 <p>To keep coming to class, choose the option that suits you best. Each button opens the timetable with that plan ready to go:</p>` +
     option("drop-in") + option("one-class-weekly") + option("unlimited-weekly") +
     `<p>If you're not sure which is right for you, just reply to this email and I'll help.</p>${SIGNATURE}`);
-  return { to: st?.email, subject: `Your ${passName} is complete – here's how to keep going`, html };
+  // Also a text with the options, so they see them straight away.
+  const short = (slug: string, label: string) => P[slug] ? `${label} ${money(P[slug].price_cents)}${P[slug].billing_interval ? "/wk" : ""}` : "";
+  const opts = [short("drop-in", "Drop In"), short("one-class-weekly", "One Class a Week"), short("unlimited-weekly", "Unlimited")].filter(Boolean);
+  const sms = st?.phone ? `Hi ${st.first_name || "there"}, that was the last class on your ${passName}! To keep coming: ${opts.join(", ")}. All the details are in your email, or book at www.selinebeci.com/yoga xo Selin` : null;
+  return { to: st?.email, subject: `Your ${passName} is complete – here's how to keep going`, html, sms, phone: st?.phone || null };
 }
 
 // After someone is checked in to their First Class Free: Selin's 3 Classes for $45 offer (her Bloom wording), sent once the class is over.
