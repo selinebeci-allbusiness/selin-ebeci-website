@@ -55,7 +55,7 @@ async function studentFor(user: any, name: string, email: string, phone: string)
 }
 
 // Passes bought on their own, without a class (booked with later):
-//  - 3 Classes for $45 (from the email after a First Class Free): open for 7 days after that email, once per student.
+//  - 3 Classes for $45 (from the email after a First Class Free): once per student, no time limit (the "one week" is wording only).
 //  - Holiday Passes (holiday-1-week, holiday-2-week): unlimited classes for 7 or 14 days from a day the buyer picks
 //    (today up to 6 months ahead, Ballina time).
 const PASS_ONLY = ["3-for-45", "holiday-1-week", "holiday-2-week"];

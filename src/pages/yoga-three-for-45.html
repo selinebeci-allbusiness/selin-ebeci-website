@@ -50,7 +50,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const SB_URL = 'https://tcglzmwtmkylvhrxxosg.supabase.co', SB_KEY = 'sb_publishable_RHOEkqHvd8CshT8TGewO9Q_Av9JtgDG';
 const sb = createClient(SB_URL, SB_KEY, {db: {schema: 'yoga'}});
 const $ = id => document.getElementById(id);
-const ERR = {OFFER_CLOSED: 'This offer is only open for one week after your First Class Free, using the email you booked with. If you think this is a mistake, please email yoga@selinebeci.com.',
+const ERR = {OFFER_CLOSED: 'You already have your 3 Classes for $45. It can only be bought once. If you think this is a mistake, please email yoga@selinebeci.com.',
   BAD_EMAIL: 'Please add a valid email.', BAD_NAME: 'Please add your name.', STRIPE_NOT_CONFIGURED: 'Online payments are not switched on yet. Please try again soon.'};
 let session = (await sb.auth.getSession()).data.session, mode = 'up', embedded = null, busy = false;
 let knownPhone = null;

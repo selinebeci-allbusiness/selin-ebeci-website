@@ -6,7 +6,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { gapi, ready } from "./gcal.ts";
 import { SIGNATURE } from "./signature.ts";
-import { sendGmail } from "./gmail.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false }, db: { schema: "yoga" } });
 const FROM = "Yoga with Selin <yoga@selinebeci.com>";
@@ -41,10 +40,6 @@ function toText(h: string) {
     .replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|tr|h\d|div|li)>/gi, "\n\n").replace(/<[^>]+>/g, "")
     .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
-}
-// A plain, personal-looking email (no background, card or buttons), so Gmail is more likely to put it in Primary rather than Promotions.
-function plainLayout(body: string) {
-  return `<!doctype html><html><body><div dir="ltr">${body}</div></body></html>`;
 }
 // Texts go through the same ClickSend account as the hypnotherapy reminders (CLICKSEND_USERNAME, CLICKSEND_API_KEY, SMS_FROM).
 function auPhone(raw: string) {
@@ -214,15 +209,18 @@ async function freeClassOffer(o: any) {
   const { data: had } = await db.from("student_passes").select("id,products!inner(slug)").eq("student_id", o.student_id).eq("products.slug", "3-for-45").limit(1);
   if (had?.length) return { skip: "already has a 3 Classes for $45" };
   const name = esc(st.first_name || "there");
-  // Written to read like a personal note from Selin, so Gmail puts it in Primary rather than Promotions:
-  // no sales words, one link, no pictures and a plain text signature.
-  const html = plainLayout(`<p>Hi ${name},</p>
-<p>It was so lovely to have you in class today. I hope you enjoyed it and you're feeling good.</p>
-<p>If you'd like to keep coming, I'd love you to try <a href="${PAGE}three-for-45/">3 classes for $45</a>. It's usually $90, and the pass never expires, so you can start whenever it suits you. It's open to you for the next week.</p>
-<p>If you have any questions, just reply to this email. I read every one.</p>
-<p>See you on the mat soon,<br>xo Selin</p>
-<p>Selin Ebeci<br>Yoga with Selin at Coorabell Hall<br>0466 480 926<br>selinebeci.com/yoga</p>`);
-  return { to: st.email, subject: `${st.first_name ? st.first_name + ", lovely" : "Lovely"} to meet you today`, html, fromName: "Selin Ebeci",
+  const html = layout(`${st.first_name || "Hi"}, lovely to meet you today!`, `<p>Hi ${name},</p>
+<p>It was wonderful to spend time with you in class. We hope you enjoyed it!</p>
+<p>As a thank you for showing up and being part of the Yoga with Selin community at Coorabell Hall, we would love to extend a special offer:</p>
+<p style="font-family:Georgia,'Times New Roman',serif;font-size:20px;color:${OLIVE};margin:18px 0">3 CLASS PASS FOR $45<br><span style="font-family:Helvetica,Arial,sans-serif;font-size:14px;color:${MUTED}">(normally $90, you save $45)</span></p>
+<p>This offer is only valid for one week from now, but once booked, it never expires. Even if you are going away or have a specific start date in mind, you can still purchase this special one-time offer now and start when you are ready.</p>
+<p>We've reserved this offer for you for the next week only:</p>
+<p><a href="${PAGE}three-for-45/" style="display:inline-block;background:${OLIVE};color:#fff;text-decoration:none;border-radius:10px 0;padding:12px 22px;font-size:15px;font-weight:600">Get my 3 Class Pass for $45</a></p>
+<p>We'll also be in your inbox each week with the theme for upcoming classes, so you always know what to expect before you arrive.</p>
+<p>We're always here if you have any questions or suggestions.</p>
+<p>Hope to see you back on the mat soon,</p>
+${SIGNATURE}`);
+  return { to: st.email, subject: `${st.first_name || "Hi"}, lovely to meet you today!`, html,
     // Also a text, so they know the offer is waiting in their inbox (it may land in Gmail's Promotions tab).
     sms: st.phone ? `Hi ${st.first_name || "there"}, lovely to have you in class today! Your 3 classes for $45 offer is in your inbox. Book here: www.selinebeci.com/yoga/three-for-45 xo Selin` : null,
     phone: st.phone || null };
@@ -251,17 +249,6 @@ Deno.serve(async () => {
       if (m.calendar) { // sent by Google Calendar
         await db.from("email_outbox").update({ status: "sent", sent_at: new Date().toISOString(), to_email: m.to, subject: m.subject, provider_id: m.provider_id, error: null }).eq("id", o.id);
         sent++; continue;
-      }
-      // The 3 for $45 offer goes through Selin's Gmail when it's connected, so Gmail treats it as a personal email
-      // rather than Promotions. If Gmail isn't connected or fails, it goes the usual way.
-      if (o.kind === "free_class_offer") {
-        let gid: string | null = null;
-        try { gid = await sendGmail({ from: REPLY_TO, fromName: m.fromName || "Yoga with Selin", replyTo: REPLY_TO, to: m.to, subject: m.subject, html: m.html, text: toText(m.html) }); }
-        catch (e) { console.error("gmail", (e as Error).message); }
-        if (gid) {
-          await db.from("email_outbox").update({ status: "sent", sent_at: new Date().toISOString(), to_email: m.to, subject: m.subject, provider_id: gid, error: await offerText(o, m) }).eq("id", o.id);
-          sent++; continue;
-        }
       }
       const r = await fetch("https://api.resend.com/emails", {
         method: "POST",
