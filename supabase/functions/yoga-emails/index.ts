@@ -6,6 +6,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { gapi, ready } from "./gcal.ts";
 import { SIGNATURE } from "./signature.ts";
+import { sendGmail } from "./gmail.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false }, db: { schema: "yoga" } });
 const FROM = "Yoga with Selin <yoga@selinebeci.com>";
@@ -249,6 +250,17 @@ Deno.serve(async () => {
       if (m.calendar) { // sent by Google Calendar
         await db.from("email_outbox").update({ status: "sent", sent_at: new Date().toISOString(), to_email: m.to, subject: m.subject, provider_id: m.provider_id, error: null }).eq("id", o.id);
         sent++; continue;
+      }
+      // The 3 for $45 offer goes through Selin's Gmail (as yoga@selinebeci.com) when it's connected.
+      // If Gmail isn't connected or fails, it goes the usual way.
+      if (o.kind === "free_class_offer") {
+        let gid: string | null = null;
+        try { gid = await sendGmail({ from: REPLY_TO, fromName: m.fromName || "Yoga with Selin", replyTo: REPLY_TO, to: m.to, subject: m.subject, html: m.html, text: toText(m.html) }); }
+        catch (e) { console.error("gmail", (e as Error).message); }
+        if (gid) {
+          await db.from("email_outbox").update({ status: "sent", sent_at: new Date().toISOString(), to_email: m.to, subject: m.subject, provider_id: gid, error: await offerText(o, m) }).eq("id", o.id);
+          sent++; continue;
+        }
       }
       const r = await fetch("https://api.resend.com/emails", {
         method: "POST",
