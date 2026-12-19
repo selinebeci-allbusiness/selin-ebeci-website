@@ -9,10 +9,23 @@
 // POST {action:"upgrade", session_id} with a student's login                       -> One Class a Week to Unlimited (see upgrade())
 // POST {action:"cancel_plan"|"keep_plan", membership_id} with a student's login     -> My Account: stop or keep a weekly plan
 // POST {action:"status", checkout_id}                                                -> {status, ...}
+// Add app: true to a create (the Yoga with Selin app) -> Stripe's own payment page instead of the embedded one:
+//      {url, checkout_id}. After paying, Stripe opens /yoga/app-return/, which sends them back into the app.
 import { cors, db, fulfill, json, pub, publishableKey, SITE, stripe } from "./stripe.ts";
 
 const RETURN_HOSTS = ["www.selinebeci.com", "selinebeci.com", "app.selinebeci.com"];
 const HOME = "https://www.selinebeci.com/yoga/";
+const APP_RETURN = "https://www.selinebeci.com/yoga/app-return/";
+// Embedded payment form on the website, or Stripe's own page for the app.
+function ui(b: any, ret: URL) {
+  return b.app
+    ? { success_url: APP_RETURN + "?paid={CHECKOUT_SESSION_ID}", cancel_url: APP_RETURN + "?cancelled=1" }
+    : { ui_mode: "embedded_page", redirect_on_completion: "if_required", return_url: ret.toString() + "?paid={CHECKOUT_SESSION_ID}" };
+}
+async function answer(b: any, cs: any) {
+  if (b.app) return json({ url: cs.url, checkout_id: cs.id });
+  return json({ client_secret: cs.client_secret, checkout_id: cs.id, publishable_key: await publishableKey() });
+}
 const sydney = (iso: string) =>
   new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Sydney", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })
     .format(new Date(iso));
@@ -106,11 +119,10 @@ async function createOffer(req: Request, b: any) {
         : "3 classes with Selin at Coorabell Hall. Never expires." } } } },
     metadata, payment_intent_data: { metadata, description: `${prod.name} \u2013 Yoga with Selin, Coorabell Hall` },
     payment_method_types: { 0: "card" }, // card fields show straight away (Apple Pay / Google Pay still offered)
-    ui_mode: "embedded_page", redirect_on_completion: "if_required",
-    return_url: ret.toString() + "?paid={CHECKOUT_SESSION_ID}",
+    ...ui(b, ret),
     expires_at: Math.floor(Date.now() / 1000) + 30 * 60, locale: "en",
   });
-  return json({ client_secret: cs.client_secret, checkout_id: cs.id, publishable_key: await publishableKey() });
+  return await answer(b, cs);
 }
 
 // A weekly plan bought on its own (/yoga/plans): it starts on a day they choose (today up to 3 months ahead, and not
@@ -167,11 +179,10 @@ async function createPlan(req: Request, b: any, slug: string) {
           : `${what}, starting today. Billed weekly, cancel any time.` } } } },
     metadata, subscription_data: subData,
     payment_method_types: { 0: "card" },
-    ui_mode: "embedded_page", redirect_on_completion: "if_required",
-    return_url: ret.toString() + "?paid={CHECKOUT_SESSION_ID}",
+    ...ui(b, ret),
     expires_at: Math.floor(Date.now() / 1000) + 30 * 60, locale: "en",
   });
-  return json({ client_secret: cs.client_secret, checkout_id: cs.id, publishable_key: await publishableKey() });
+  return await answer(b, cs);
 }
 
 async function create(req: Request, b: any) {
@@ -248,16 +259,14 @@ async function create(req: Request, b: any) {
     } } },
     metadata,
     payment_method_types: { 0: "card" }, // card fields show straight away (Apple Pay / Google Pay still offered)
-    ui_mode: "embedded_page",
-    redirect_on_completion: "if_required",
-    return_url: ret.toString() + "?paid={CHECKOUT_SESSION_ID}",
+    ...ui(b, ret),
     expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
     locale: "en",
   };
   if (recurring) params.subscription_data = { metadata, description: `${prod.name} – Yoga with Selin, Coorabell Hall` };
   else params.payment_intent_data = { metadata, description: `${prod.name} – ${className}, ${when}` };
   const cs = await stripe("POST", "checkout/sessions", params);
-  return json({ client_secret: cs.client_secret, checkout_id: cs.id, publishable_key: await publishableKey() });
+  return await answer(b, cs);
 }
 
 // One Class a Week used up for the week -> switch to Unlimited from the booking window: charge the price difference now

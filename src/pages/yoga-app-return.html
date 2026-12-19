@@ -1,0 +1,16 @@
+<!-- {"title":"Payment complete · Yoga with Selin","description":"Returning to the Yoga with Selin app.","path":"/yoga/app-return","footer":"yoga","hidden":true} -->
+<!-- After paying in the Yoga with Selin app, Stripe opens this page; it sends them straight back into the app. -->
+<section class="section" style="min-height:60vh;display:flex;align-items:center">
+  <div class="wrap center">
+    <h1 id="t">Payment complete</h1>
+    <p id="m">Taking you back to the app…</p>
+    <p><a class="btn" id="back" href="yogawithselin://paid">Back to the app</a></p>
+  </div>
+</section>
+<script>
+  var q = new URLSearchParams(location.search), cs = q.get('paid') || '', cancelled = q.has('cancelled');
+  if (cancelled) { document.getElementById('t').textContent = 'Payment cancelled'; document.getElementById('m').textContent = 'Nothing was charged.'; }
+  var url = 'yogawithselin://paid' + (cs ? '?cs=' + encodeURIComponent(cs) : cancelled ? '?cancelled=1' : '');
+  document.getElementById('back').href = url;
+  location.replace(url);
+</script>
