@@ -84,7 +84,7 @@ async function load() {
   const P = Object.fromEntries((prods.data || []).map(p => [p.id, p]));
   const S = Object.fromEntries((sess.data || []).map(s => [s.id, s]));
   const now = new Date().toISOString();
-  const label = (b, s) => b.status === 'late_cancel' ? 'Late cancel' : s.starts_at >= now ? 'Booked - upcoming class'
+  const label = (b, s) => b.status === 'late_cancel' ? 'Late cancel' : s.starts_at >= now ? (b.status === 'attended' ? 'Booked - checked in' : 'Booked - upcoming class')
     : (b.checked_in_at || b.status === 'attended') ? 'Booked and Attended' : 'Booked - No show';
   const memberships = (mem.data || []).filter(m => m.status !== 'canceled').map(m => {
     const p = P[m.product_id] || {name: 'Weekly plan'};
@@ -102,10 +102,10 @@ async function load() {
   });
   const rows = (bookings.data || []).map(b => ({b, s: S[b.session_id]})).filter(r => r.s);
   const name = s => s.title || s.class_styles?.name || 'Class';
-  const upcoming = rows.filter(r => r.s.starts_at >= now && r.b.status === 'booked').sort((a, b) => a.s.starts_at.localeCompare(b.s.starts_at))
+  const upcoming = rows.filter(r => r.s.starts_at >= now && ['booked', 'attended'].includes(r.b.status)) /* a class checked in early still shows here until it starts */.sort((a, b) => a.s.starts_at.localeCompare(b.s.starts_at))
     .map(({b, s}) => {
       /* More than 12 hours away: the student can cancel here, and the class goes back to their plan. */
-      const canCancel = new Date(s.starts_at) - Date.now() > 12 * 3600e3;
+      const canCancel = b.status === 'booked' && new Date(s.starts_at) - Date.now() > 12 * 3600e3;
       const side = !canCancel ? `<span class="ytag">${esc(label(b, s))}</span>`
         : `<div class="side"><span class="ytag">${esc(label(b, s))}</span><button class="cancel" type="button" data-cancel="${esc(s.id)}" data-pkg="${b.student_pass_id || b.membership_id ? 1 : ''}">Cancel</button></div>`;
       return `<div class="card"><div><b>${esc(name(s))}</b><span>${esc(day(s.starts_at) + ', ' + time(s.starts_at) + ' to ' + time(s.ends_at))}</span></div>${side}</div>`;
