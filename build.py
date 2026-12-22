@@ -130,8 +130,9 @@ YOGA_FOOTER = f'''<footer class="site-footer yoga-footer"><div class="footer-inn
 SCRIPT = '''<script>
 document.getElementById('f-year').textContent = new Date().getFullYear();
 var t = document.querySelector('.menu-toggle'), n = document.getElementById('site-nav');
-t.addEventListener('click', function () { var o = t.getAttribute('aria-expanded') === 'true'; t.setAttribute('aria-expanded', String(!o)); document.body.classList.toggle('nav-open', !o); });
-n.addEventListener('click', function (e) { if (e.target.tagName === 'A') { t.setAttribute('aria-expanded', 'false'); document.body.classList.remove('nav-open'); } });
+// Minimal pages (ads landing pages) have no menu: skip it, so the rest of this script (the fade-ins) still runs.
+if (t) t.addEventListener('click', function () { var o = t.getAttribute('aria-expanded') === 'true'; t.setAttribute('aria-expanded', String(!o)); document.body.classList.toggle('nav-open', !o); });
+if (n) n.addEventListener('click', function (e) { if (e.target.tagName === 'A') { t.setAttribute('aria-expanded', 'false'); document.body.classList.remove('nav-open'); } });
 if (/[?&]static/.test(location.search)) document.documentElement.classList.add('no-anim');
 var io = 'IntersectionObserver' in window ? new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }); }, { rootMargin: '0px 0px -8% 0px' }) : null;
 document.querySelectorAll('.reveal').forEach(function (el) { io ? io.observe(el) : el.classList.add('in'); });
