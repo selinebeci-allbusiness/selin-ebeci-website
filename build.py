@@ -34,7 +34,7 @@ GOOGLE_REVIEWS = ("https://www.google.com/maps/place/Selin+Ebeci+Hypnotherapy/@-
 ADOBE_FONTS_ID = "hfx0nru"
 
 NAV = [("About Selin", "/about"), ("The Method", "/method"), ("Packages", "/packages"),
-       ("Book Your Free Strategy Session", "/strategy#book"), ("Testimonials", "/testimonials"),
+       ("Book Your Free Strategy Session", "/strategy"), ("Testimonials", "/testimonials"),
        ("Speaking", "/speaking"), ("Blog", "/blog"), ("Free Guide", "/free-guide"),
        ("Yoga at Coorabell", "/yoga")]
 
@@ -73,7 +73,7 @@ def header(current, minimal=False, yoga=False):
   <a class="name-left" href="/" aria-label="Selin Ebeci, home"><img src="/assets/brand/selin.svg" alt="Selin" width="1017" height="672"></a>
   <span></span>
   <a class="name-right" href="/" tabindex="-1" aria-hidden="true"><img src="/assets/brand/ebeci.svg" alt="" width="1017" height="672"></a>
-  <a class="nav-cta min-cta" href="#book">Book your free strategy session</a>
+  <a class="nav-cta min-cta" href="/strategy">Book your free strategy session</a>
 </header>'''
     links = []
     for label, href in NAV:
