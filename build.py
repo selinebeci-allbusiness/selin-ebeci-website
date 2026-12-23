@@ -34,8 +34,9 @@ GOOGLE_REVIEWS = ("https://www.google.com/maps/place/Selin+Ebeci+Hypnotherapy/@-
 ADOBE_FONTS_ID = "hfx0nru"
 
 NAV = [("About Selin", "/about"), ("The Method", "/method"), ("Packages", "/packages"),
-       ("Book Your Free Strategy Session", "/strategy"), ("Testimonials", "/testimonials"),
-       ("Speaking", "/speaking"), ("Blog", "/blog"), ("Free Guide", "/free-guide"), ("Buy My Book", "/book"),
+       ("Testimonials", "/testimonials"), ("Speaking", "/speaking"),
+       ("Book Your Free Strategy Session", "/strategy"),
+       ("Blog", "/blog"), ("Free Guide", "/free-guide"), ("Buy My Book", "/book"),
        ("Yoga at Coorabell", "/yoga")]
 
 YOGA_NAV = [("About Selin", "/yoga/about"), ("Pricing", "/yoga/#plans"), ("Holiday Pass", "/yoga/holiday-pass"), ("Timetable", "/yoga/#classes"),
