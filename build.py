@@ -69,11 +69,13 @@ def header(current, minimal=False, yoga=False):
   <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav"><span></span><span></span><span class="visually-hidden">Menu</span></button>
 </header>'''
     if minimal:
-        return '''<header class="site-header minimal">
+        # A minimal page can name its own header button: "minimal": ["Reserve my copy", "#order"].
+        label, href = minimal if isinstance(minimal, list) else ("Book your free strategy session", "/strategy")
+        return f'''<header class="site-header minimal">
   <a class="name-left" href="/" aria-label="Selin Ebeci, home"><img src="/assets/brand/selin.svg" alt="Selin" width="1017" height="672"></a>
   <span></span>
   <a class="name-right" href="/" tabindex="-1" aria-hidden="true"><img src="/assets/brand/ebeci.svg" alt="" width="1017" height="672"></a>
-  <a class="nav-cta min-cta" href="/strategy">Book your free strategy session</a>
+  <a class="nav-cta min-cta" href="{href}">{label}</a>
 </header>'''
     links = []
     for label, href in NAV:
