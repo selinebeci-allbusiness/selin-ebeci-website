@@ -65,13 +65,20 @@ p { margin: 0 0 1.1em; }
 .nav a.nav-cta:hover { background: var(--dark-purple-vein); }
 .nav a.nav-yoga { padding: 6px 10px; border: 1px solid rgba(77,73,83,.36); background: rgba(77,73,83,.06); white-space: nowrap; }
 .nav a.nav-yoga:hover, .nav a.nav-yoga[aria-current="page"] { border-color: currentColor; }
-/* Main site header: smaller, closer menu tabs so the Selin and Ebeci logos keep their full size beside the menu. */
+/* Main site header: smaller, closer menu tabs (the button keeps its own style) so the Selin and Ebeci logos keep their full size, right beside the menu. */
 @media (min-width: 1241px) {
-  .site-header:not(.yoga-header):not(.minimal) { grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); gap: 20px; padding-inline: 3vw; }
+  .site-header:not(.yoga-header):not(.minimal) { grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); gap: 28px; padding-inline: 3vw; }
+  .site-header:not(.yoga-header):not(.minimal) .name-left { justify-self: end; }
+  .site-header:not(.yoga-header):not(.minimal) .name-right { justify-self: start; }
   .site-header:not(.yoga-header):not(.minimal) .nav { gap: 15px; font-size: 13.5px; letter-spacing: .01em; }
   .site-header:not(.yoga-header):not(.minimal) .nav a { white-space: nowrap; }
-  .site-header:not(.yoga-header):not(.minimal) .nav a.nav-cta { white-space: normal; max-width: 170px; padding: 9px 14px; font-size: 10.5px; letter-spacing: .08em; line-height: 1.35; text-align: center; }
+  .site-header:not(.yoga-header):not(.minimal) .nav a.nav-cta { white-space: normal; }
   .site-header:not(.yoga-header):not(.minimal) .nav a.nav-yoga { padding: 5px 9px; }
+}
+@media (min-width: 1241px) and (max-width: 1400px) {
+  /* Narrower laptops: tighter tabs so the button keeps its two lines. */
+  .site-header:not(.yoga-header):not(.minimal) { gap: 18px; padding-inline: 2vw; }
+  .site-header:not(.yoga-header):not(.minimal) .nav { gap: 10px; font-size: 12.5px; letter-spacing: 0; }
 }
 .menu-toggle { display: none; }
 
