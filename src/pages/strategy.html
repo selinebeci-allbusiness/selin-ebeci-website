@@ -28,7 +28,7 @@
 
 /* Quote over a photo */
 .rb-photo-quote { position: relative; min-height: clamp(380px, 50vw, 540px); display: grid; place-items: center; overflow: hidden; }
-.rb-photo-quote img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.rb-photo-quote img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 80%; }
 .rb-photo-quote::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(77,73,83,.35), rgba(77,73,83,.7)); z-index: 1; }
 .rb-photo-quote .q { position: relative; z-index: 2; color: #fff; text-align: center; max-width: 860px; padding: 60px 24px; }
 .rb-photo-quote .q p { font: 300 clamp(1.8rem, 3.6vw, 2.8rem)/1.25 var(--heading); margin: 0 0 16px; }
