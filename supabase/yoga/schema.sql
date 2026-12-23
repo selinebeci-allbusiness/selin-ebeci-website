@@ -386,7 +386,7 @@ grant select, insert, update, delete on all tables in schema yoga to service_rol
 
 insert into yoga.locations(name,address) values ('Coorabell Hall','565 Coolamon Scenic Drive, Coorabell NSW 2479');
 insert into yoga.teachers(name,email) values ('Selin Ebeci','yoga@selinebeci.com');
-insert into yoga.class_styles(slug,name) values ('yoga','Yoga with Selin');
+insert into yoga.class_styles(slug,name) values ('yoga','Hatha-Vinyasa Yoga Class');
 insert into yoga.products(slug,name,description,kind,price_cents,credits,billing_interval,sort_order) values
  ('drop-in','Drop In','One Coorabell yoga class','drop_in',3000,1,null,10),
  ('one-class-weekly','One Class a Week','One Coorabell yoga class each week','membership',2000,1,'week',20),
