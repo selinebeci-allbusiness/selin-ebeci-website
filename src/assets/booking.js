@@ -288,7 +288,9 @@
           el("span", { class: "label", text: "You're booked" }),
           el("p", {}, [el("a", { href: href, text: "See your booking details" })]),
         ])]);
-        location.assign(href);
+        // Tell the Meta Pixel a session was booked (no personal details), then give it a moment to send before leaving.
+        if (window.fbq) { try { window.fbq("track", "Schedule"); } catch (e) {} }
+        setTimeout(function () { location.assign(href); }, window.fbq ? 600 : 0);
         return;
       }
       render([el("div", { class: "sbk-done", role: "status" }, [

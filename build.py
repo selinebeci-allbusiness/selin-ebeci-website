@@ -32,6 +32,10 @@ GOOGLE_REVIEWS = ("https://www.google.com/maps/place/Selin+Ebeci+Hypnotherapy/@-
                   "data=!4m8!3m7!1s0x6b9063ed61006ce5:0x63cf826f93681525!8m2!3d-28.6345903!4d153.587211!9m1!1b1!16s%2Fg%2F11y3mckg40"
                   "?entry=ttu&g_ep=EgoyMDI2MTIwMi4wIKXMDSoASAFQAw%3D%3D")
 ADOBE_FONTS_ID = "hfx0nru"
+META_PIXEL_ID = "1191668803412601"  # Meta dataset "Selin Ebeci Website"
+# Pages opened from a client's private link (?token=, ?c=...). No Meta Pixel here, and the link is kept out of the
+# referrer, so the private address never reaches Meta from the next page either.
+PRIVATE_PAGES = {"/booking", "/book-sessions", "/next-steps", "/strategy/booked"}
 
 NAV = [("About Selin", "/about"), ("The Method", "/method"), ("Packages", "/packages"),
        ("Testimonials", "/testimonials"), ("Speaking", "/speaking"),
@@ -142,10 +146,24 @@ document.querySelectorAll('.reveal').forEach(function (el) { io ? io.observe(el)
 </script>'''
 
 
+def pixel(meta):
+    """Meta Pixel (page views). Lead is sent on /free-guide/thank-you, Schedule from booking.js. Not on private or yoga pages.
+    autoConfig is off so Meta doesn't collect button clicks or form details by itself."""
+    if PREVIEW or meta["path"] in PRIVATE_PAGES or meta["path"].startswith("/yoga"):
+        return ""
+    return f'''<script>
+!function(f,b,e,v,n,t,s){{if(f.fbq)return;n=f.fbq=function(){{n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)}};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+fbq('set','autoConfig',false,'{META_PIXEL_ID}');
+fbq('init','{META_PIXEL_ID}');
+fbq('track','PageView');
+</script>'''
+
+
 def layout(meta, body):
     path = meta["path"]
     url = SITE_URL + (path if path != "/" else "/")
     robots = '<meta name="robots" content="noindex">' if PREVIEW or meta.get("hidden") else ""
+    referrer = '<meta name="referrer" content="strict-origin">' if path in PRIVATE_PAGES else ""
     return f'''<!DOCTYPE html>
 <html lang="en-AU">
 <head>
@@ -158,7 +176,7 @@ def layout(meta, body):
 <meta property="og:description" content="{meta["description"]}">
 <meta property="og:image" content="{SITE_URL}/assets/img/{meta.get("og", "selin-beach-white.jpg")}">
 <meta property="og:url" content="{url}">
-{robots}
+{robots}{referrer}
 <link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/favicon-32.png?v=s1">
 <link rel="icon" type="image/png" sizes="256x256" href="/assets/brand/favicon.png?v=s1">
 <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png?v=s1">
@@ -166,6 +184,7 @@ def layout(meta, body):
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;600;800&family=Outfit:wght@200;300;400&display=swap">
 <link rel="stylesheet" href="https://use.typekit.net/{ADOBE_FONTS_ID}.css">
 <link rel="stylesheet" href="/assets/styles.css?v={CSS_VER}">
+{pixel(meta)}
 </head>
 <body class="page-{path.strip("/").replace("/", "-") or "home"}">
 <a class="skip" href="#main">Skip to content</a>

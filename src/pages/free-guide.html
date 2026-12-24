@@ -59,7 +59,7 @@
   if (!form) return;
   form.addEventListener('submit', function () {
     var btn = form.querySelector('button'); btn.disabled = true; btn.textContent = 'Sending…';
-    try { sessionStorage.setItem('guideName', form.querySelector('#g-name').value.trim()); } catch (e) {}
+    try { sessionStorage.setItem('guideName', form.querySelector('#g-name').value.trim()); sessionStorage.setItem('guideLead', '1'); } catch (e) {}
     var frame = document.querySelector('iframe[name="mc-frame"]'), done = false;
     function go() { if (done) return; done = true; window.location.href = '/free-guide/thank-you'; }
     frame.addEventListener('load', go, { once: true });
