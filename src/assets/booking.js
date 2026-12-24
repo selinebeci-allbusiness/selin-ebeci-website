@@ -1,6 +1,8 @@
 /* Selin Ebeci booking widget. Talks to the Supabase "booking" function.
    Usage: <div class="sb-booking" data-business="selin-ebeci" data-type="strategy"></div>
+          (add data-done="/strategy/booked" to send the client to that page, with ?token=, after they book)
           <div class="sb-manage"></div>  (on /booking, reads ?token=)
+          <div class="sb-booked"></div>  (on /strategy/booked, reads ?token=)
           <div class="sb-booking" data-business="selin-ebeci" data-type="session-online" data-credit="CODE"></div>
             (package sessions: no contact form, books from the client's package; fires "sbk:booked" on the element) */
 (function () {
@@ -278,6 +280,17 @@
       root.scrollIntoView({ behavior: "smooth", block: "start" });
     }
     function done(b, email) {
+      var donePage = root.getAttribute("data-done");
+      if (donePage && b.token) {
+        // The link stays here in case the browser doesn't follow the redirect, or the client comes back to this page.
+        var href = donePage + "?token=" + encodeURIComponent(b.token);
+        render([el("div", { class: "sbk-done", role: "status" }, [
+          el("span", { class: "label", text: "You're booked" }),
+          el("p", {}, [el("a", { href: href, text: "See your booking details" })]),
+        ])]);
+        location.assign(href);
+        return;
+      }
       render([el("div", { class: "sbk-done", role: "status" }, [
         el("span", { class: "label", text: "You're booked" }),
         el("h3", { text: fmt(b.start, { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }) }),
@@ -415,10 +428,45 @@
     }).catch(function (e) { render([el("p", { class: "sbk-error", text: e.message }), contact()]); });
   }
 
+  // Confirmation page after a free strategy session is booked (/strategy/booked?token=...).
+  function Booked(root) {
+    var token = new URLSearchParams(location.search).get("token");
+    var manage = "/booking?token=" + encodeURIComponent(token || "");
+    function render(nodes) { root.innerHTML = ""; nodes.forEach(function (n) { if (n) root.appendChild(n); }); }
+    function help() { return el("p", { class: "sbk-small" }, ["Need help? Call ", el("a", { href: "tel:+61466480926", text: "0466 480 926" }), " or email ", el("a", { href: "mailto:hello@selinebeci.com", text: "hello@selinebeci.com" }), "."]); }
+    function row(label, value) { return el("div", {}, [el("dt", { text: label }), el("dd", {}, [value])]); }
+    if (!token) return render([el("h1", { text: "Your booking" }), el("p", { text: "To see your booking, please use the link in your confirmation email." }), help()]);
+    get({ action: "booking", token: token }).then(function (r) {
+      var b = r.booking, client = b.client || {};
+      if (b.status === "canceled") return render([el("h1", { text: "This session has been cancelled" }), el("p", {}, [el("a", { class: "btn", href: "/strategy#book", text: "Book a new time" })]), help()]);
+      if (!savedTz && validTz(b.client_timezone)) clientTz = b.client_timezone;
+      var length = Math.round((Date.parse(b.ends_at) - Date.parse(b.starts_at)) / 60000);
+      render([
+        el("span", { class: "label", text: "You're booked" }),
+        el("h1", { text: "Thank you" + (client.first_name ? ", " + client.first_name : "") + ". Your free strategy session is confirmed." }),
+        el("dl", { class: "booked-details" }, [
+          row("Date", fmt(b.starts_at, { weekday: "long", day: "numeric", month: "long", year: "numeric" })),
+          row("Time", fmt(b.starts_at, { hour: "numeric", minute: "2-digit" }) + ", " + tzLabel()),
+          row("Length", length + " minutes"),
+          row("Where", b.video_link ? el("span", {}, ["Online, on Google Meet: ", el("a", { href: b.video_link, target: "_blank", rel: "noopener", text: b.video_link.replace(/^https?:\/\//, "") })]) : "Online. Your video link will be on your calendar invite."),
+        ]),
+        el("p", { text: "Your confirmation email and calendar invite are on their way" + (client.email ? " to " + client.email : "") + ". Can't see them? Check your junk or promotions folder." }),
+        b.can_cancel ? el("div", { class: "sbk-actions" }, [
+          el("a", { class: "btn", href: manage + "&do=reschedule", text: "Reschedule" }),
+          el("a", { class: "btn ghost", href: manage + "&do=cancel", text: "Cancel booking" }),
+        ]) : null,
+        help(),
+      ]);
+    }).catch(function () {
+      render([el("h1", { text: "We couldn't load your booking details" }), el("p", { text: "Your confirmation email has everything you need. You can also try this page again in a moment." }), help()]);
+    });
+  }
+
   window.SbBooking = Booking; // lets a page start a calendar later (e.g. after choosing online or in person)
   function init() {
     Array.prototype.forEach.call(document.querySelectorAll(".sb-booking"), Booking);
     Array.prototype.forEach.call(document.querySelectorAll(".sb-manage"), function (r) { Manage(r); });
+    Array.prototype.forEach.call(document.querySelectorAll(".sb-booked"), Booked);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();

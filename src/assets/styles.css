@@ -731,3 +731,15 @@ blockquote.definition cite { font-family: var(--body); font-style: normal; font-
 @media (max-width: 1320px) { .yoga-header .nav { gap: 16px; font-size: 13.5px; } .yoga-header .nav a.nav-cta { padding: 11px 14px; font-size: 11px; letter-spacing: .08em; } }
 @media (max-width: 1240px) { .yoga-header .nav a.nav-login { border: 0; border-bottom: 1px solid rgba(77,73,83,.1); border-radius: 0; padding: 14px 0; }
   .yoga-header .nav a.nav-cta { margin-top: 14px; text-align: center; padding: 14px 18px; } }
+
+/* Booking confirmation (/strategy/booked) */
+.sb-booked { background: #fff; border-radius: var(--leaf); padding: clamp(22px, 4vw, 48px); min-height: 380px; }
+.sb-booked h1 { font-size: clamp(1.9rem, 3.6vw, 2.8rem); }
+.booked-details { margin: 26px 0; background: var(--mist); border-radius: var(--leaf); padding: 8px 24px; }
+.booked-details > div { display: grid; grid-template-columns: 110px 1fr; gap: 16px; padding: 14px 0; }
+.booked-details > div + div { border-top: 1px solid var(--light-marble); }
+.booked-details dt { font-weight: 800; }
+.booked-details dd { margin: 0; overflow-wrap: anywhere; }
+.sb-booked .sbk-actions { margin: 22px 0; }
+.booked-prep { background: #fff; }
+@media (max-width: 620px) { .booked-details { padding: 6px 18px; } .booked-details > div { grid-template-columns: 1fr; gap: 2px; } }
