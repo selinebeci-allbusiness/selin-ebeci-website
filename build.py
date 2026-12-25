@@ -15,6 +15,7 @@ from pathlib import Path
 CSS_VER = hashlib.md5((Path(__file__).parent / "src/assets/styles.css").read_bytes()).hexdigest()[:8]
 JS_VER = hashlib.md5((Path(__file__).parent / "src/assets/booking.js").read_bytes()).hexdigest()[:8]
 YOGA_VER = hashlib.md5(b"".join((Path(__file__).parent / "src/assets" / n).read_bytes() for n in ("yoga.css", "yoga.js", "yoga-login.js", "yoga-pay.js"))).hexdigest()[:8]
+SOURCE_JS_VER = hashlib.md5((Path(__file__).parent / "src/assets/source.js").read_bytes()).hexdigest()[:8]
 SESSIONS_JS_VER = hashlib.md5((Path(__file__).parent / "src/assets/book-sessions.js").read_bytes()).hexdigest()[:8]
 
 ROOT = Path(__file__).parent
@@ -161,6 +162,13 @@ fbq('track','PageView');
 </script>'''
 
 
+def source_script(meta):
+    """Counts arrivals from links with UTM tags (Ads tab in app.selinebeci.com). Not on private or yoga pages."""
+    if PREVIEW or meta["path"] in PRIVATE_PAGES or meta["path"].startswith("/yoga"):
+        return ""
+    return f'<script src="/assets/source.js?v={SOURCE_JS_VER}"></script>'
+
+
 def layout(meta, body):
     path = meta["path"]
     url = SITE_URL + (path if path != "/" else "/")
@@ -187,6 +195,7 @@ def layout(meta, body):
 <link rel="stylesheet" href="https://use.typekit.net/{ADOBE_FONTS_ID}.css">
 <link rel="stylesheet" href="/assets/styles.css?v={CSS_VER}">
 {pixel(meta)}
+{source_script(meta)}
 </head>
 <body class="page-{path.strip("/").replace("/", "-") or "home"}">
 <a class="skip" href="#main">Skip to content</a>

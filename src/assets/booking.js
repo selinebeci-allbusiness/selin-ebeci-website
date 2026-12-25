@@ -290,6 +290,7 @@
         ])]);
         // Tell the Meta Pixel a session was booked (no personal details), then give it a moment to send before leaving.
         if (window.fbq) { try { window.fbq("track", "Schedule"); } catch (e) {} }
+        if (window.sbSource) window.sbSource("booking", { token: b.token }); // which ad the booking came from
         setTimeout(function () { location.assign(href); }, window.fbq ? 600 : 0);
         return;
       }
