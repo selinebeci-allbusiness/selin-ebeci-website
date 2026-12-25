@@ -111,6 +111,7 @@ FOOTER = f'''<footer class="site-footer"><div class="footer-inner">
     <p class="f-copy">&copy; <span id="f-year">{date.today().year}</span> Selin Ebeci Hypnotherapy</p>
     <a href="/faq">Hypnotherapy FAQ</a>
     <a href="/terms-and-conditions">Terms and Conditions</a>
+    <a href="/privacy-policy">Privacy Policy</a>
   </div>
 </div></footer>'''
 
@@ -130,6 +131,7 @@ YOGA_FOOTER = f'''<footer class="site-footer yoga-footer"><div class="footer-inn
     <a href="/yoga/?offer=free#classes">Book a First Class Free</a>
     <a href="/yoga/contact">Get in Touch</a>
     <a href="/yoga/account/">My Account</a>
+    <a href="/privacy-policy">Privacy Policy</a>
   </div>
 </div></footer>'''
 

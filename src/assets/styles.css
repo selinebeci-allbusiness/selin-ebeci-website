@@ -743,3 +743,8 @@ blockquote.definition cite { font-family: var(--body); font-style: normal; font-
 .sb-booked .sbk-actions { margin: 22px 0; }
 .booked-prep { background: #fff; }
 @media (max-width: 620px) { .booked-details { padding: 6px 18px; } .booked-details > div { grid-template-columns: 1fr; gap: 2px; } }
+
+/* Table in the privacy policy */
+.legal-table { overflow-x: auto; margin: 0 0 1.4em; }
+.legal-table table { width: 100%; border-collapse: collapse; }
+.legal-table th, .legal-table td { text-align: left; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--light-marble); vertical-align: top; }
