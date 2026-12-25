@@ -244,7 +244,7 @@ p { margin: 0 0 1.1em; }
 .f-list a, .f-legal a { color: var(--olive-charcoal); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .f-list a:hover, .f-legal a:hover { color: var(--dark-ceramic-purple); }
 .f-icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.f-legal { justify-self: end; text-align: right; font-size: 14px; display: grid; gap: 8px; }
+.f-legal { justify-self: end; justify-items: end; text-align: right; font-size: 14px; display: grid; gap: 8px; }
 .f-copy { margin: 0; opacity: .9; white-space: nowrap; }
 
 /* Medium screens */
@@ -268,7 +268,7 @@ p { margin: 0 0 1.1em; }
   .intro-photos { min-height: 420px; }
   .topics { grid-template-columns: 1fr; }
   .footer-inner { grid-template-columns: 1fr; row-gap: 28px; justify-items: start; }
-  .f-legal { justify-self: start; text-align: left; }
+  .f-legal { justify-self: start; justify-items: start; text-align: left; }
 }
 @media (max-width: 560px) {
   .video-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -743,3 +743,17 @@ blockquote.definition cite { font-family: var(--body); font-style: normal; font-
 .sb-booked .sbk-actions { margin: 22px 0; }
 .booked-prep { background: #fff; }
 @media (max-width: 620px) { .booked-details { padding: 6px 18px; } .booked-details > div { grid-template-columns: 1fr; gap: 2px; } }
+
+/* Meta Pixel consent banner, and the policy's table */
+.consent { position: fixed; z-index: 70; left: 20px; bottom: 20px; width: min(460px, calc(100vw - 40px)); max-height: calc(100vh - 40px); overflow-y: auto; background: #fff; border-radius: var(--leaf); padding: 26px 28px; box-shadow: 0 18px 50px rgba(77,73,83,.28); outline: none; }
+.consent[hidden] { display: none; }
+.consent h2 { font-size: 1.35rem; margin: 0 0 10px; }
+.consent p { font-size: 15px; line-height: 1.55; margin: 0 0 12px; }
+.consent-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+.consent-actions .btn { width: 100%; padding: 15px 10px; text-align: center; border: 0; cursor: pointer; }
+body.consent-open .st-sticky { display: none; }
+#cookie-settings { text-underline-offset: 3px; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+.legal-table { overflow-x: auto; margin: 0 0 1.4em; }
+.legal-table table { width: 100%; border-collapse: collapse; }
+.legal-table th, .legal-table td { text-align: left; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--light-marble); vertical-align: top; }
+@media (max-width: 620px) { .consent { left: 10px; right: 10px; bottom: 10px; width: auto; padding: 20px; } .consent p { font-size: 14px; } }

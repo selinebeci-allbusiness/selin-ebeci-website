@@ -111,6 +111,8 @@ FOOTER = f'''<footer class="site-footer"><div class="footer-inner">
     <p class="f-copy">&copy; <span id="f-year">{date.today().year}</span> Selin Ebeci Hypnotherapy</p>
     <a href="/faq">Hypnotherapy FAQ</a>
     <a href="/terms-and-conditions">Terms and Conditions</a>
+    <a href="/privacy-policy">Privacy Policy</a>
+    <button type="button" id="cookie-settings" hidden>Cookie settings</button>
   </div>
 </div></footer>'''
 
@@ -130,6 +132,7 @@ YOGA_FOOTER = f'''<footer class="site-footer yoga-footer"><div class="footer-inn
     <a href="/yoga/?offer=free#classes">Book a First Class Free</a>
     <a href="/yoga/contact">Get in Touch</a>
     <a href="/yoga/account/">My Account</a>
+    <a href="/privacy-policy">Privacy Policy</a>
   </div>
 </div></footer>'''
 
@@ -146,16 +149,56 @@ document.querySelectorAll('.reveal').forEach(function (el) { io ? io.observe(el)
 </script>'''
 
 
+def uses_pixel(meta):
+    """The Meta Pixel is never used on clients' private pages or the yoga pages."""
+    return not (PREVIEW or meta["path"] in PRIVATE_PAGES or meta["path"].startswith("/yoga"))
+
+
 def pixel(meta):
-    """Meta Pixel (page views). Lead is sent on /free-guide/thank-you, Schedule from booking.js. Not on private or yoga pages.
+    """Meta Pixel, only after the visitor accepts it in the banner below (choice kept 12 months in localStorage "sbMetaPixel").
+    Without a yes, window.fbq doesn't exist, so Lead (/free-guide/thank-you) and Schedule (booking.js) aren't sent either.
     autoConfig is off so Meta doesn't collect button clicks or form details by itself."""
-    if PREVIEW or meta["path"] in PRIVATE_PAGES or meta["path"].startswith("/yoga"):
+    if not uses_pixel(meta):
         return ""
     return f'''<script>
+window.sbPixelChoice = function () {{ try {{ var c = JSON.parse(localStorage.getItem('sbMetaPixel')); return c && Date.now() - c.at < 31536e6 ? c.choice : null; }} catch (e) {{ return null; }} }};
+window.sbLoadPixel = function () {{
 !function(f,b,e,v,n,t,s){{if(f.fbq)return;n=f.fbq=function(){{n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)}};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
 fbq('set','autoConfig',false,'{META_PIXEL_ID}');
 fbq('init','{META_PIXEL_ID}');
 fbq('track','PageView');
+}};
+if (window.sbPixelChoice() === 'yes') window.sbLoadPixel();
+</script>'''
+
+
+def consent_banner(meta):
+    if not uses_pixel(meta):
+        return ""
+    return '''<section class="consent" id="consent" role="region" aria-labelledby="consent-title" tabindex="-1" hidden>
+  <h2 id="consent-title">Is it OK to use the Meta Pixel?</h2>
+  <p>If you accept, Meta (Facebook and Instagram) will receive the pages you visit here and whether you request the free guide or book a free session. Because this is a hypnotherapy website, that could suggest something about your health or wellbeing. We use it to measure our ads and show them to you and others.</p>
+  <p>The website works the same either way. <a href="/privacy-policy">Privacy Policy</a></p>
+  <div class="consent-actions"><button class="btn" type="button" data-consent="yes">Accept</button><button class="btn" type="button" data-consent="no">No thanks</button></div>
+</section>
+<script>
+(function () {
+  var box = document.getElementById('consent'), open = document.getElementById('cookie-settings');
+  function show(on) { box.hidden = !on; document.body.classList.toggle('consent-open', on); }
+  if (open) { open.hidden = false; open.addEventListener('click', function () { show(true); box.focus(); }); }
+  box.addEventListener('click', function (e) {
+    var choice = e.target.getAttribute('data-consent');
+    if (!choice) return;
+    var before = window.sbPixelChoice();
+    try { localStorage.setItem('sbMetaPixel', JSON.stringify({ choice: choice, at: Date.now() })); } catch (err) {}
+    show(false);
+    if (choice === 'yes') { if (!window.fbq) window.sbLoadPixel(); return; }
+    // Changed from yes to no: remove Meta's cookies and reload, so the pixel is gone from this page too.
+    ['_fbp', '_fbc'].forEach(function (n) { ['', ';domain=.selinebeci.com', ';domain=' + location.hostname].forEach(function (d) { document.cookie = n + '=;path=/;max-age=0' + d; }); });
+    if (window.fbq || before === 'yes') location.reload();
+  });
+  if (!window.sbPixelChoice()) show(true);
+})();
 </script>'''
 
 
@@ -193,6 +236,7 @@ def layout(meta, body):
 {body}
 </main>
 {YOGA_FOOTER if meta.get('footer') == 'yoga' else FOOTER}
+{consent_banner(meta)}
 {SCRIPT}
 </body>
 </html>
