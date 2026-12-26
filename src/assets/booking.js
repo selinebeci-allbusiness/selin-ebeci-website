@@ -249,7 +249,7 @@
       var btn = form.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "Booking…";
       post({ action: "book", business: business, type: type, start: state.slot.start, timezone: clientTz,
         first_name: fd.get("first_name"), last_name: fd.get("last_name"), email: fd.get("email"), phone: fd.get("phone"), coupon: (fd.get("coupon") || "").trim(), answers: answers })
-        .then(function (r) { if (r.blocked) return blockedMsg(r.message); done(r.booking, fd.get("email")); })
+        .then(function (r) { if (r.blocked) return blockedMsg(r.message); done(r.booking, fd.get("email"), { first_name: fd.get("first_name"), last_name: fd.get("last_name"), phone: fd.get("phone") }); })
         .catch(function (e) {
           if (e.fieldId) { btn.disabled = false; btn.textContent = "Confirm booking"; return flagField(form, e.fieldId, e.message); }
           if (/taken/i.test(e.message)) { state.slots = state.slots.filter(function (x) { return x.start !== state.slot.start; }); fail2(e.message); }
@@ -279,7 +279,7 @@
       ]))]);
       root.scrollIntoView({ behavior: "smooth", block: "start" });
     }
-    function done(b, email) {
+    function done(b, email, who) {
       var donePage = root.getAttribute("data-done");
       if (donePage && b.token) {
         // The link stays here in case the browser doesn't follow the redirect, or the client comes back to this page.
@@ -288,8 +288,9 @@
           el("span", { class: "label", text: "You're booked" }),
           el("p", {}, [el("a", { href: href, text: "See your booking details" })]),
         ])]);
-        // Tell Meta a session was booked (pixel and Conversions API, no personal details), then give it a moment before leaving.
-        if (window.sbTrack) { try { window.sbTrack("Schedule"); } catch (e) {} }
+        // Tell Meta a session was booked: the pixel, and the Conversions API with the name, email and phone
+        // (hashed on the server before they go to Meta). Then give it a moment to send before leaving.
+        if (window.sbTrack) { try { window.sbTrack("Schedule", Object.assign({ email: email }, who || {})); } catch (e) {} }
         else if (window.fbq) { try { window.fbq("track", "Schedule"); } catch (e) {} }
         if (window.sbSource) window.sbSource("booking", { token: b.token }); // which ad the booking came from
         setTimeout(function () { location.assign(href); }, window.fbq ? 600 : 0);

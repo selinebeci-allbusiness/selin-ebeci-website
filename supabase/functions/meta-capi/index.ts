@@ -1,6 +1,6 @@
 // Meta Conversions API for selinebeci.com: the server-side copy of the pixel's PageView, Lead and Schedule events.
 // The page sends the event here with the same event ID it gave the pixel, so Meta counts each event once (deduplication).
-// Adds the visitor's IP address and browser from this request, and hashes email, phone and first name (SHA-256) before
+// Adds the visitor's IP address and browser from this request, and hashes name, email and phone (SHA-256) before
 // they leave. Needs the META_CAPI_TOKEN secret (from Meta Events Manager); until it is set, events are not sent.
 // Optional META_TEST_EVENT_CODE sends events to the Test events tab while checking the setup.
 
@@ -61,6 +61,9 @@ Deno.serve(async (req) => {
   if (phone.length >= 8) user.ph = [await sha256(phone)];
   const fn = String(b.first_name || "").trim().toLowerCase();
   if (fn) user.fn = [await sha256(fn)];
+  const ln = String(b.last_name || "").trim().toLowerCase();
+  if (ln) user.ln = [await sha256(ln)];
+  user.country = [await sha256("au")];
 
   const payload: Record<string, unknown> = {
     data: [{

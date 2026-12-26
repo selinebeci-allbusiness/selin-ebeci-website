@@ -160,7 +160,7 @@ def pixel(meta):
 fbq('set','autoConfig',false,'{META_PIXEL_ID}');
 fbq('init','{META_PIXEL_ID}');
 // sbTrack: sends an event to the pixel and, with the same event ID, to the Conversions API (meta-capi), so Meta counts it once.
-// No personal details are sent (privacy policy); the server adds the visitor's IP address and browser.
+// user (optional): first_name, last_name, email, phone; hashed on the server before they go to Meta.
 window.sbTrack=function(name,user){{var id=name+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
 try{{fbq('track',name,{{}},{{eventID:id}})}}catch(e){{}}
 try{{var c=function(k){{var m=document.cookie.match('(?:^|; )'+k+'=([^;]*)');return m?decodeURIComponent(m[1]):''}};
