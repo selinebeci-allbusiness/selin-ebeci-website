@@ -35,6 +35,8 @@
 (function () {
   try { var n = sessionStorage.getItem('guideName'); if (n) document.querySelector('.guide-name').textContent = ', ' + n; } catch (e) {}
   // Meta Pixel: count the sign-up once, straight after the form is sent (not on a refresh).
-  try { if (sessionStorage.getItem('guideLead')) { sessionStorage.removeItem('guideLead'); if (window.fbq) window.fbq('track', 'Lead'); if (window.sbSource) window.sbSource('guide'); } } catch (e) {}
+  // Also sent to the Conversions API with the same event ID (no personal details).
+  try { if (sessionStorage.getItem('guideLead')) { sessionStorage.removeItem('guideLead');
+    if (window.sbTrack) window.sbTrack('Lead'); else if (window.fbq) window.fbq('track', 'Lead'); if (window.sbSource) window.sbSource('guide'); } } catch (e) {}
 })();
 </script>

@@ -150,7 +150,8 @@ document.querySelectorAll('.reveal').forEach(function (el) { io ? io.observe(el)
 
 
 def pixel(meta):
-    """Meta Pixel (page views). Lead is sent on /free-guide/thank-you, Schedule from booking.js. Not on private or yoga pages.
+    """Meta Pixel plus the Conversions API (page views). Lead is sent on /free-guide/thank-you, Schedule from booking.js,
+    each through sbTrack so the pixel and the server copy share one event ID. Not on private or yoga pages.
     autoConfig is off so Meta doesn't collect button clicks or form details by itself."""
     if PREVIEW or meta["path"] in PRIVATE_PAGES or meta["path"].startswith("/yoga"):
         return ""
@@ -158,7 +159,15 @@ def pixel(meta):
 !function(f,b,e,v,n,t,s){{if(f.fbq)return;n=f.fbq=function(){{n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)}};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
 fbq('set','autoConfig',false,'{META_PIXEL_ID}');
 fbq('init','{META_PIXEL_ID}');
-fbq('track','PageView');
+// sbTrack: sends an event to the pixel and, with the same event ID, to the Conversions API (meta-capi), so Meta counts it once.
+// No personal details are sent (privacy policy); the server adds the visitor's IP address and browser.
+window.sbTrack=function(name,user){{var id=name+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
+try{{fbq('track',name,{{}},{{eventID:id}})}}catch(e){{}}
+try{{var c=function(k){{var m=document.cookie.match('(?:^|; )'+k+'=([^;]*)');return m?decodeURIComponent(m[1]):''}};
+var fbc=c('_fbc');if(!fbc){{var q=new URLSearchParams(location.search).get('fbclid');if(q)fbc='fb.1.'+Date.now()+'.'+q}}
+var d=Object.assign({{event_name:name,event_id:id,event_source_url:location.href,fbp:c('_fbp'),fbc:fbc}},user||{{}});
+fetch('https://tcglzmwtmkylvhrxxosg.supabase.co/functions/v1/meta-capi',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify(d),keepalive:true}}).catch(function(){{}})}}catch(e){{}}}};
+sbTrack('PageView');
 </script>'''
 
 

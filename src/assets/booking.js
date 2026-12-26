@@ -288,8 +288,9 @@
           el("span", { class: "label", text: "You're booked" }),
           el("p", {}, [el("a", { href: href, text: "See your booking details" })]),
         ])]);
-        // Tell the Meta Pixel a session was booked (no personal details), then give it a moment to send before leaving.
-        if (window.fbq) { try { window.fbq("track", "Schedule"); } catch (e) {} }
+        // Tell Meta a session was booked (pixel and Conversions API, no personal details), then give it a moment before leaving.
+        if (window.sbTrack) { try { window.sbTrack("Schedule"); } catch (e) {} }
+        else if (window.fbq) { try { window.fbq("track", "Schedule"); } catch (e) {} }
         if (window.sbSource) window.sbSource("booking", { token: b.token }); // which ad the booking came from
         setTimeout(function () { location.assign(href); }, window.fbq ? 600 : 0);
         return;
