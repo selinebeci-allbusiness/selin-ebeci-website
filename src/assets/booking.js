@@ -184,9 +184,7 @@
     function showConfirm(errMsg, fieldId) {
       var s = state.slot, info = state.info, w = state.who;
       function keepAnswers() { w.answers = readAnswers(form); }
-      var form = el("form", { class: "sbk-form", onsubmit: submitWithDetails }, [
-        el("p", { class: "sbk-small" }, ["Booking for " + w.first_name + " " + w.last_name + " · " + w.email + " · " + w.phone + " · ",
-          el("button", { type: "button", class: "sbk-link", text: "Change details", onclick: function () { keepAnswers(); showDetails(); } })]),
+      var form = el("form", { class: "sbk-form sbk-compactform", onsubmit: submitWithDetails }, [
       ].concat((info.fields || []).length ? [el("div", { class: "sbk-formhead" }, [
           el("h4", { text: (info.form && info.form.name) || "Client form" }),
           info.form && info.form.description ? el("p", { class: "sbk-small", text: info.form.description }) : null,
@@ -197,20 +195,22 @@
           el("button", { type: "button", class: "sbk-link", text: "Choose a different time", onclick: function () { keepAnswers(); showDays(); } }),
         ]),
       ]));
+      // A compact summary, so the questions and the Confirm button fit on the screen.
       render([
-        el("div", { class: "sbk-chosen" }, [
-          el("span", { class: "label", text: "Your session" }),
-          el("p", { class: "sbk-when", text: fmt(s.start, { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }) }),
-          el("p", { class: "sbk-small", text: info.type.name + " · " + info.type.duration_minutes + " minutes · Free" }),
+        el("div", { class: "sbk-chosen sbk-compact" }, [
+          el("p", { class: "sbk-when", text: fmt(s.start, { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }) + " · Free 30-minute session" }),
+          el("p", { class: "sbk-small" }, [w.first_name + " " + w.last_name + " · " + w.email + " · ",
+            el("button", { type: "button", class: "sbk-link", text: "Change", onclick: function () { keepAnswers(); showDetails(); } })]),
         ]),
         form,
       ]);
       // Bring back answers given earlier, if they went back to change the time or their details.
       Object.keys(w.answers || {}).forEach(function (k) {
         var inp = form.querySelector('[name="' + k + '"]');
-        if (inp) { if (inp.type === "checkbox") inp.checked = true; else inp.value = w.answers[k]; }
+        if (inp) { if (inp.type === "checkbox") inp.checked = true; else { inp.value = w.answers[k]; inp.dispatchEvent(new Event("input")); } }
       });
       if (fieldId) flagField(form, fieldId, errMsg);
+      else root.scrollIntoView({ behavior: "smooth", block: "start" });
     }
     function readAnswers(form) {
       var fd = new FormData(form), answers = {};
@@ -243,7 +243,9 @@
       } else if (f.field_type === "dropdown") {
         input = el("select", { id: id, name: f.id, required: f.required }, [el("option", { value: "", text: "Please choose" })].concat((f.options || []).map(function (o) { return el("option", { value: o, text: o }); })));
       } else if (f.field_type === "textarea") {
-        input = el("textarea", { id: id, name: f.id, rows: "6", required: f.required });
+        // Starts small (one line) and grows as the client types, so the form doesn't look long.
+        input = el("textarea", { id: id, name: f.id, rows: "1", required: f.required,
+          oninput: function (ev) { var t = ev.target; t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; } });
       } else if (f.field_type === "birthday") {
         input = el("input", { id: id, name: f.id, type: "text", placeholder: "DD/MM", autocomplete: "off", required: f.required,
           onblur: function (ev) { var n = normBday(ev.target.value); if (n) ev.target.value = n; } });

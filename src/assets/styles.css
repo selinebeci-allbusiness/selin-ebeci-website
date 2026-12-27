@@ -549,7 +549,7 @@ blockquote.definition cite { font-family: var(--body); font-style: normal; font-
 .sbk-formhead { margin-top: 12px; padding-top: 18px; border-top: 1px solid var(--light-marble); }
 .sbk-formhead h4 { margin: 0 0 4px; font-size: 20px; }
 .sbk-formhead p { margin: 0; }
-.sbk-field textarea { resize: vertical; min-height: 140px; }
+.sbk-field textarea { resize: vertical; min-height: 48px; overflow-y: hidden; }
 .legal h1 { margin: 6px 0 28px; }
 .legal-body h2 { font-size: 24px; margin: 34px 0 10px; }
 .legal-body p { margin: 0 0 14px; line-height: 1.7; }
@@ -748,3 +748,14 @@ blockquote.definition cite { font-family: var(--body); font-style: normal; font-
 .legal-table { overflow-x: auto; margin: 0 0 1.4em; }
 .legal-table table { width: 100%; border-collapse: collapse; }
 .legal-table th, .legal-table td { text-align: left; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--light-marble); vertical-align: top; }
+.sbk { scroll-margin-top: 80px; }
+
+/* Strategy session, client form step: compact so the questions and Confirm button fit on one screen. */
+.sbk-compact { padding: 12px 18px; margin-bottom: 14px; }
+.sbk-compact .sbk-when { font-size: 1.15rem; margin: 0 0 2px; }
+.sbk-compact .sbk-small { margin: 0; }
+.sbk-compactform { gap: 12px; }
+.sbk-compactform .sbk-formhead { margin-top: 0; padding-top: 0; border-top: 0; }
+.sbk-compactform .sbk-formhead h4 { font-size: 18px; }
+.sbk-compactform .sbk-field label { font-size: 14.5px; line-height: 1.4; }
+.sbk-compactform .sbk-actions { margin-top: 2px; }
