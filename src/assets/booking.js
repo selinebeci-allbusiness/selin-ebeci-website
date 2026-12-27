@@ -124,16 +124,104 @@
     function start() {
       loading();
       Promise.all([get({ action: "type", business: business, type: type }), get({ action: "slots", business: business, type: type, days: 7 })])
-        .then(function (res) { state.info = res[0]; state.slots = res[1].slots || []; showDays(); })
+        .then(function (res) { state.info = res[0]; state.slots = res[1].slots || []; if (detailsFirst()) showDetails(); else showDays(); })
         .catch(function (e) { fail("Sorry, the calendar couldn't load (" + e.message + ")."); });
     }
 
+    // Free sessions (the strategy session): the client gives their details first, then chooses a time.
+    // Paid and package bookings keep choosing a time first.
+    function detailsFirst() { return !credit && state.info && !state.info.type.price_cents; }
+
     function showDays() {
       if (!state.slots.length) return fail(credit ? "There are no times available for this kind of session in the next 7 days. Please check back soon." : "There are no times available online this week. Please check back soon.");
+      var who = detailsFirst() && state.who;
       render([
-        el("div", { class: "sbk-head" }, [el("h3", { text: "Choose a time" }), tzLine(showDays)]),
-        weekView(state.slots, function (s) { state.slot = s; showForm(); }),
+        who ? el("p", { class: "sbk-small sbk-who" }, ["Booking for " + who.first_name + " " + who.last_name + " (" + who.email + ") · ",
+          el("button", { type: "button", class: "sbk-link", text: "Change details", onclick: function () { showDetails(); } })]) : null,
+        el("div", { class: "sbk-head" }, [el("h3", { text: who ? "Now choose a time" : "Choose a time" }), tzLine(showDays)]),
+        weekView(state.slots, function (s) { state.slot = s; if (who) showConfirm(); else showForm(); }),
       ]);
+    }
+
+    // Step 1 for free sessions: name, email, phone and any client form questions.
+    function showDetails(errMsg, fieldId) {
+      var info = state.info, w = state.who || {};
+      var form = el("form", { class: "sbk-form", onsubmit: saveDetails }, [
+        el("div", { class: "sbk-row" }, [
+          el("div", { class: "sbk-field" }, [el("label", { for: "sbk-first", text: "First name *" }), el("input", { id: "sbk-first", name: "first_name", autocomplete: "given-name", required: true, value: w.first_name || "" })]),
+          el("div", { class: "sbk-field" }, [el("label", { for: "sbk-last", text: "Last name *" }), el("input", { id: "sbk-last", name: "last_name", autocomplete: "family-name", required: true, value: w.last_name || "" })]),
+        ]),
+        el("div", { class: "sbk-row" }, [
+          el("div", { class: "sbk-field" }, [el("label", { for: "sbk-email", text: "Email *" }), el("input", { id: "sbk-email", name: "email", type: "email", autocomplete: "email", required: true, value: w.email || "" })]),
+          el("div", { class: "sbk-field" }, [el("label", { for: "sbk-phone", text: "Phone *" }), el("input", { id: "sbk-phone", name: "phone", type: "tel", autocomplete: "tel", required: true, value: w.phone || "" })]),
+        ]),
+      ].concat((info.fields || []).length ? [el("div", { class: "sbk-formhead" }, [
+          el("h4", { text: (info.form && info.form.name) || "Client form" }),
+          info.form && info.form.description ? el("p", { class: "sbk-small", text: info.form.description }) : null,
+        ])] : []).concat((info.fields || []).map(field)).concat([
+        errMsg && !fieldId ? el("p", { class: "sbk-error", role: "alert", text: errMsg }) : null,
+        el("div", { class: "sbk-actions" }, [el("button", { type: "submit", class: "btn", text: "Next: choose a time" })]),
+      ]));
+      render([
+        el("div", { class: "sbk-head" }, [el("h3", { text: "Your details" }),
+          el("p", { class: "sbk-small", text: info.type.name + " · " + info.type.duration_minutes + " minutes · Free" })]),
+        form,
+      ]);
+      // Bring back earlier answers to the client form questions.
+      Object.keys(w.answers || {}).forEach(function (k) {
+        var inp = form.querySelector('[name="' + k + '"]');
+        if (inp) { if (inp.type === "checkbox") inp.checked = true; else inp.value = w.answers[k]; }
+      });
+      if (fieldId) flagField(form, fieldId, errMsg);
+      else if (state.who) form.querySelector("button[type=submit]").focus();
+    }
+    function saveDetails(ev) {
+      ev.preventDefault();
+      var form = ev.target, fd = new FormData(form), answers = {};
+      form.querySelectorAll(".sbk-invalid").forEach(function (n) { n.classList.remove("sbk-invalid"); var m = n.querySelector(".sbk-fieldmsg"); if (m) m.remove(); });
+      var wrong = (state.info.fields || []).filter(function (f) { return f.must_answer && String(fd.get(f.id) || "").toLowerCase() !== String(f.must_answer).toLowerCase(); })[0];
+      if (wrong) return flagField(form, wrong.id, wrong.must_message || "Please check this answer.");
+      (state.info.fields || []).forEach(function (f) { var v = fd.get(f.id); if (v !== null && v !== "") answers[f.id] = f.field_type === "birthday" ? (normBday(v) || v) : v; });
+      state.who = { first_name: String(fd.get("first_name")).trim(), last_name: String(fd.get("last_name")).trim(),
+        email: String(fd.get("email")).trim(), phone: String(fd.get("phone")).trim(), answers: answers };
+      showDays();
+      root.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    // Step 3 for free sessions: confirm the chosen time with the details already given.
+    function showConfirm(errMsg) {
+      var s = state.slot, info = state.info, w = state.who;
+      var form = el("form", { class: "sbk-form", onsubmit: submitWithDetails }, [
+        el("p", { class: "sbk-small", text: "Booking for " + w.first_name + " " + w.last_name + " · " + w.email + " · " + w.phone }),
+        errMsg ? el("p", { class: "sbk-error", role: "alert", text: errMsg }) : null,
+        el("div", { class: "sbk-actions" }, [
+          el("button", { type: "submit", class: "btn", text: "Confirm booking" }),
+          el("button", { type: "button", class: "sbk-link", text: "Choose a different time", onclick: showDays }),
+          el("button", { type: "button", class: "sbk-link", text: "Change details", onclick: function () { showDetails(); } }),
+        ]),
+      ]);
+      render([
+        el("div", { class: "sbk-chosen" }, [
+          el("span", { class: "label", text: "Your session" }),
+          el("p", { class: "sbk-when", text: fmt(s.start, { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }) }),
+          el("p", { class: "sbk-small", text: info.type.name + " · " + info.type.duration_minutes + " minutes · Free" }),
+        ]),
+        form,
+      ]);
+      form.querySelector("button[type=submit]").focus();
+    }
+    function submitWithDetails(ev) {
+      ev.preventDefault();
+      var w = state.who, btn = ev.target.querySelector("button[type=submit]");
+      btn.disabled = true; btn.textContent = "Booking…";
+      post({ action: "book", business: business, type: type, start: state.slot.start, timezone: clientTz,
+        first_name: w.first_name, last_name: w.last_name, email: w.email, phone: w.phone, coupon: "", answers: w.answers })
+        .then(function (r) { if (r.blocked) return blockedMsg(r.message); done(r.booking, w.email, { first_name: w.first_name, last_name: w.last_name, phone: w.phone }); })
+        .catch(function (e) {
+          if (e.fieldId) return showDetails(e.message, e.fieldId);
+          if (/taken/i.test(e.message)) { state.slots = state.slots.filter(function (x) { return x.start !== state.slot.start; }); fail2(e.message); }
+          else showConfirm(e.message);
+        });
     }
 
     function field(f) {
