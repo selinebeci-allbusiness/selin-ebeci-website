@@ -16,6 +16,8 @@
   }
   // Called after a free guide sign-up ("guide") and a strategy session booking ("booking", with its token).
   window.sbSource = function (kind, extra) { var s = saved(); if (s) send(kind, s, extra); };
+  // The remembered ad's tags, for the Leads list (utm_content is the ad's name in Meta).
+  window.sbSourceTags = function () { var s = saved(); return s ? { utm_source: s.source, utm_campaign: s.campaign, utm_term: s.term, utm_content: s.content } : {}; };
 
   var q = new URLSearchParams(location.search), get = function (n) { return (q.get("utm_" + n) || "").slice(0, 200); };
   if (get("source") || get("campaign") || get("content")) {

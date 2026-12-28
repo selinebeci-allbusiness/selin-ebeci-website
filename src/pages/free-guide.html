@@ -60,6 +60,12 @@
   form.addEventListener('submit', function () {
     var btn = form.querySelector('button'); btn.disabled = true; btn.textContent = 'Sending…';
     try { sessionStorage.setItem('guideName', form.querySelector('#g-name').value.trim()); sessionStorage.setItem('guideLead', '1'); sessionStorage.setItem('guideEmail', form.querySelector('#g-email').value.trim()); sessionStorage.setItem('guidePhone', ((form.querySelector('#g-phone') || {}).value || '').trim()); } catch (e) {}
+    // Also keep a copy in Selin's database (Leads in app.selinebeci.com). MailerLite gets it from the form itself.
+    try {
+      var lead = { list: 'free_guide_site', first_name: form.querySelector('#g-name').value, email: form.querySelector('#g-email').value, phone: ((form.querySelector('#g-phone') || {}).value || '') };
+      var tags = window.sbSourceTags ? window.sbSourceTags() : {}; for (var t in tags) lead[t] = tags[t];
+      fetch('https://tcglzmwtmkylvhrxxosg.supabase.co/functions/v1/ml-subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true, body: JSON.stringify(lead) }).catch(function () {});
+    } catch (e) {}
     var frame = document.querySelector('iframe[name="mc-frame"]'), done = false;
     function go() { if (done) return; done = true; window.location.href = '/free-guide/thank-you'; }
     frame.addEventListener('load', go, { once: true });

@@ -174,7 +174,8 @@
       // Add them to MailerLite straight away (group "Strategy Session - Details Entered"), even if they don't finish booking.
       try {
         fetch(API.replace(/booking$/, "ml-subscribe"), { method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
-          body: JSON.stringify({ list: "strategy_details", first_name: state.who.first_name, last_name: state.who.last_name, email: state.who.email, phone: state.who.phone }) }).catch(function () {});
+          body: JSON.stringify(Object.assign({ list: "strategy_details", first_name: state.who.first_name, last_name: state.who.last_name, email: state.who.email, phone: state.who.phone },
+            window.sbSourceTags ? window.sbSourceTags() : {})) }).catch(function () {});
       } catch (e) {}
       showDays();
       root.scrollIntoView({ behavior: "smooth", block: "start" });
