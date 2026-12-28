@@ -11,6 +11,7 @@
 //   GET  ?action=reminders          -> send due email/SMS reminders (called by pg_cron)
 //   GET  ?action=credit&c=<code>    -> package credit: sessions left + upcoming sessions
 //   POST {action:"book", credit:<code>, ...} on a package_only type -> book a session from a paid package
+//   POST {action:"admin_book", type_id, local_start, client_id | first_name..., credit_id?} (admin session) -> Selin books anyone, any time
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -317,7 +318,7 @@ async function googleCreate(booking: any, type: any, biz: any, client: { first: 
       summary: `${type.name} · ${client.first} ${client.last}`,
       description: `${type.payment_mode === "free" ? "Free strategy session" : type.name} with Selin (${biz.name}).\n\nNeed to change it? Reschedule or cancel here: ${biz.website}/booking?token=${booking.manage_token}`,
       start: { dateTime: booking.starts_at, timeZone: "Australia/Sydney" }, end: { dateTime: booking.ends_at, timeZone: "Australia/Sydney" },
-      attendees: [{ email: client.email, displayName: `${client.first} ${client.last}` }],
+      attendees: client.email ? [{ email: client.email, displayName: `${client.first} ${client.last}`.trim() }] : [],
       ...(type.location_address ? { location: type.location_address } : {}),
       ...(type.google_meet ? { conferenceData: { createRequest: { requestId: booking.id, conferenceSolutionKey: { type: "hangoutsMeet" } } } } : {}),
       reminders: { useDefault: true }, guestsCanModify: false, guestsCanInviteOthers: false,
@@ -659,6 +660,93 @@ async function handleCreditBook(body: any, ctx: NonNullable<Awaited<ReturnType<t
   return json({ ok: true, remaining: left, booking: { start: booking.starts_at, end: booking.ends_at, type: type.name, token: booking.manage_token, video_link: booking.video_link } });
 }
 
+// ---------- admin booking (app.selinebeci.com, Calendar, "Book a session") ----------
+// Selin books any client, any type, at any time: no opening hours, notice, limits, screening or clashes are checked.
+// A package session is taken from the chosen package. The client gets the usual confirmation email and text with the Meet link,
+// the booking goes into Google Calendar, and Selin gets the usual alert.
+async function handleAdminBook(body: any) {
+  const typeId = String(body.type_id ?? "");
+  const { data: t0 } = await sb.from("appointment_types").select("slug, business_id, businesses(slug)").eq("id", typeId).maybeSingle();
+  if (!t0) return json({ error: "Please choose a session type." }, 400);
+  const ctx = await loadAnyType((t0 as any).businesses?.slug, t0.slug);
+  if (!ctx) return json({ error: "That session type can't be found." }, 400);
+  const { biz, type } = ctx;
+  const start = adminStart(String(body.local_start ?? ""));
+  if (!start) return json({ error: "Please choose a valid date and time." }, 400);
+
+  // The client: an existing one, or a new one.
+  let client: any = null;
+  if (body.client_id) {
+    ({ data: client } = await sb.from("clients").select("*").eq("id", String(body.client_id)).maybeSingle());
+    if (!client) return json({ error: "That client can't be found." }, 400);
+  } else {
+    const first = String(body.first_name ?? "").trim().slice(0, 80), last = String(body.last_name ?? "").trim().slice(0, 80);
+    const email = String(body.email ?? "").trim().toLowerCase().slice(0, 200), phone = String(body.phone ?? "").trim().slice(0, 40);
+    if (!first) return json({ error: "Please enter the client's first name." }, 400);
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: "That email address doesn't look right." }, 400);
+    if (email) ({ data: client } = await sb.from("clients").select("*").ilike("email", email).maybeSingle());
+    if (!client) {
+      const ins = await sb.from("clients").insert({ first_name: first, last_name: last, email: email || null, phone: phone || null, timezone: "Australia/Sydney", source: "admin", source_business_id: biz.id }).select("*").single();
+      if (ins.error) return json({ error: "Couldn't save the client: " + ins.error.message }, 500);
+      client = ins.data;
+    } else {
+      await sb.from("clients").update({ first_name: first, ...(last ? { last_name: last } : {}), ...(phone ? { phone } : {}) }).eq("id", client.id);
+      client = { ...client, first_name: first, last_name: last || client.last_name, phone: phone || client.phone };
+    }
+  }
+
+  // A package session, if chosen.
+  let credit: any = null;
+  if (body.credit_id) {
+    ({ data: credit } = await sb.from("client_credits").select("id, code, client_id, sessions_total, sessions_used").eq("id", String(body.credit_id)).maybeSingle());
+    if (!credit || credit.client_id !== client.id) return json({ error: "That package isn't this client's." }, 400);
+    const { data: used } = await sb.rpc("use_credit", { p_code: credit.code });
+    if (!used || (Array.isArray(used) && !used.length)) return json({ error: "All the sessions in that package are already booked." }, 400);
+  }
+
+  const s = start.getTime(), e = s + mins(type.duration_minutes);
+  const { data: booking, error } = await sb.from("bookings").insert({
+    business_id: biz.id, calendar_id: ctx.calendars[0]?.id ?? null, appointment_type_id: type.id, client_id: client.id,
+    location_id: type.location_id, starts_at: new Date(s).toISOString(), ends_at: new Date(e).toISOString(),
+    blocked_start: new Date(s).toISOString(), blocked_end: new Date(e).toISOString(), allow_overlap: true,
+    status: "confirmed", price_cents: 0, client_credit_id: credit?.id ?? null, client_timezone: client.timezone ?? "Australia/Sydney",
+    internal_notes: String(body.notes ?? "").trim().slice(0, 2000) || null,
+    video_link: type.google_meet ? null : ((biz.brand?.video_link as string) ?? VIDEO_LINK ?? null), source: "admin",
+  }).select("*").single();
+  if (error) {
+    if (credit) await sb.rpc("release_credit", { p_id: credit.id });
+    return json({ error: "Couldn't save the booking: " + error.message }, 500);
+  }
+
+  const first = client.first_name ?? "", last = client.last_name ?? "", name = `${first} ${last}`.trim();
+  const tz = booking.client_timezone || "Australia/Sydney";
+  const meet = await googleCreate(booking, type, biz, { first, last, email: client.email ?? "", phone: client.phone ?? "" });
+  if (meet) booking.video_link = meet;
+  const when = fmtWhen(booking.starts_at, tz);
+  const html = confirmationHtml(biz, type, first, booking.starts_at, tz, booking.video_link, booking.manage_token, "confirmed");
+  const sent = { email: false, sms: false };
+  if (body.notify !== false) {
+    if (client.email) { await notify(booking.id, client.id, "confirmation", client.email, `Confirmed: ${type.name}, ${when}`, html, biz, !adminTo(biz), icsInvite("REQUEST", booking, type, biz, { name, email: client.email })); sent.email = true; }
+    if (client.phone) { await confirmSms(booking, client.id, type, biz, first, client.phone, tz); sent.sms = true; }
+  }
+  const pkg = credit ? `<p style="margin:0 0 6px">Package: session ${credit.sessions_used + 1} of ${credit.sessions_total} (${credit.sessions_total - credit.sessions_used - 1} left).</p>` : "";
+  if (adminTo(biz)) await notify(booking.id, client.id, "admin_alert", adminTo(biz)!, `Booked by you: ${name}, ${when}`,
+    alertHtml(`<p style="margin:0 0 6px">You booked ${esc(name)}${client.email ? ` (${esc(client.email)}${client.phone ? ", " + esc(client.phone) : ""})` : ""} for <strong>${esc(type.name)}</strong> on ${esc(when)}.</p>${pkg}${booking.video_link ? `<p style="margin:0 0 6px">Meet: ${esc(booking.video_link)}</p>` : ""}`, html), biz);
+  return json({ ok: true, sent, booking: { id: booking.id, start: booking.starts_at, end: booking.ends_at, type: type.name, video_link: booking.video_link } });
+}
+// Like loadType, but private and inactive types are fine for Selin.
+async function loadAnyType(business: string, slug: string) {
+  const ctx = await loadType(business, slug);
+  if (ctx) return ctx;
+  const { data: biz } = await sb.from("businesses").select("*").eq("slug", business).maybeSingle();
+  const { data: type } = biz ? await sb.from("appointment_types").select("*").eq("business_id", biz.id).eq("slug", slug).maybeSingle() : { data: null };
+  if (!biz || !type) return null;
+  const { data: tc } = await sb.from("appointment_type_calendars").select("calendar_id").eq("appointment_type_id", type.id);
+  const ids = (tc ?? []).map((r) => r.calendar_id);
+  const { data: cals } = await sb.from("calendars").select("*").in("id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]);
+  return { biz, type, calendars: cals ?? [] } as any;
+}
+
 async function handleGetBooking(token: string) {
   const { data: b } = await sb.from("bookings").select("id, starts_at, ends_at, status, video_link, client_timezone, client:clients(first_name, email), appointment_types(name, slug, cancel_notice_minutes), businesses(name, slug, website, phone, email)")
     .eq("manage_token", token).maybeSingle();
@@ -819,6 +907,10 @@ Deno.serve(async (req) => {
         return body.action === "admin_cancel"
           ? handleCancel(id, undefined, true)
           : handleReschedule(id, String(body.local_start ?? ""), undefined, true);
+      }
+      if (body.action === "admin_book") {
+        if (!(await canManageBookings(req))) return json({ error: "Admin access required." }, 403);
+        return handleAdminBook(body);
       }
       if (body.action === "book") return handleBook(body);
       if (body.action === "cancel") return handleCancel(String(body.token ?? ""), body.reason);
