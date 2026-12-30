@@ -104,6 +104,24 @@ Deno.serve(async (req) => {
     catch (e) { return new Response(JSON.stringify({ error: (e as Error).message }), { status: 502, headers: h }); }
   }
 
+  // One-off: add existing clients (sent from the database, same token as backfill) to a MailerLite group.
+  if (b.action === "push_contacts") {
+    if (BACKFILL_TOKEN.startsWith("__") || b.token !== BACKFILL_TOKEN || !key) return new Response(JSON.stringify({ error: "FORBIDDEN" }), { status: 403, headers: h });
+    const id = await groupId(key, clip(b.group, 100));
+    const out = { added: 0, failed: [] as string[] };
+    for (const c of (b.contacts || []).slice(0, 500)) {
+      const email = String(c.email || "").trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) continue;
+      const fields: Record<string, string> = {};
+      if (clip(c.first_name)) fields.name = clip(c.first_name);
+      if (clip(c.last_name)) fields.last_name = clip(c.last_name);
+      if (clip(c.phone)) fields.phone = clip(c.phone);
+      try { await ml(key, "/subscribers", { method: "POST", body: JSON.stringify({ email, fields, groups: [id] }) }); out.added++; }
+      catch (e) { out.failed.push(email + ": " + (e as Error).message); }
+    }
+    return new Response(JSON.stringify({ ok: true, ...out }), { headers: h });
+  }
+
   const list = LISTS[String(b.list || "")];
   const email = String(b.email || "").trim().toLowerCase().slice(0, 200);
   if (!list || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return new Response(JSON.stringify({ error: "INVALID" }), { status: 400, headers: h });
