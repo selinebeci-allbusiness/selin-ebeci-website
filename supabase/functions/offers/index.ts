@@ -7,7 +7,7 @@
 //   POST {action:"checkout", t, choice}                             -> Stripe Checkout link for the chosen option
 //   POST {action:"confirm", t, session_id}                          -> after Stripe: record the payment and add the sessions
 //   GET  ?action=reconcile                                          -> (cron) records any paid checkouts that never came back to the page
-// Busy prices: when 3+ offers were paid in the last 7 days, a newly emailed offer gets price_tier "busy" (pay.ts BUSY_PLANS:
+// Busy prices: when 3+ Deep Dive or Mastery packages were paid in the last 7 days, a newly emailed offer gets price_tier "busy" (pay.ts BUSY_PLANS:
 // Initial $500, everything else doubled). The client is shown and charged their offer's tier, even if the level changes later.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { PLANS, BUSY_LABELS, planFor, stripe, stripeReady, createCheckout, capSubscription } from "./pay.ts";
@@ -160,10 +160,13 @@ async function sendAttendanceSms(bookingId: string, clientId: string, phone: str
   return status;
 }
 
-// Busy prices apply while 3 or more offers were paid in the last 7 days (both businesses share this table).
+// Busy prices apply while 3 or more Deep Dive or Mastery packages were paid in the last 7 days (both businesses share this table).
+// The Initial session, the subscription and Holding Space don't count.
 const BUSY_SALES = 3;
+const BUSY_COUNTS = ["deep-full", "deep-plan", "mastery-full", "mastery-plan"];
 async function priceTierNow() {
-  const { count } = await sb.from("client_offers").select("id", { count: "exact", head: true }).gte("paid_at", new Date(Date.now() - 7 * 86400000).toISOString());
+  const { count } = await sb.from("client_offers").select("id", { count: "exact", head: true })
+    .gte("paid_at", new Date(Date.now() - 7 * 86400000).toISOString()).in("choice", BUSY_COUNTS);
   return (count ?? 0) >= BUSY_SALES ? "busy" : "standard";
 }
 // Options with the price line for this client's tier.

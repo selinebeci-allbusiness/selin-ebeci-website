@@ -16,7 +16,7 @@ export const PLANS: Record<string, {
   "mastery-plan": { name: "Mastery Package (payment plan)", amount: 40000, sessions: 12, audios: 4, every: { weeks: 2, payments: 6 }, summary: "$400 AUD × 6, paid fortnightly" },
 };
 
-// Busy prices: when 3 or more offers were paid in the last 7 days (Selin Ebeci and Authentic Self together), new offers emails
+// Busy prices: when 3 or more Deep Dive or Mastery packages were paid in the last 7 days (both businesses together), new offers emails
 // use these. Initial session $500; everything else doubled. A client is always charged the prices their email showed.
 export const BUSY_PLANS: typeof PLANS = {
   "initial":      { ...PLANS["initial"], amount: 50000, summary: "$500 AUD" },
