@@ -1,4 +1,4 @@
-// Leads from selinebeci.com (MailerLite account 2850220), kept in two places:
+// Leads from selinebeci.com and authenticselfhypnotherapy.com.au (MailerLite account 2850220, hello@selinebeci.com), kept in two places:
 // - MailerLite: on the free strategy session booking, as soon as someone enters their name, email and phone (step 1),
 //   they're added to the group "Strategy Session - Details Entered", before they choose a time. The group is created
 //   the first time it's needed. (The free guide form adds people to MailerLite itself, so that list is only stored here.)
@@ -8,11 +8,13 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const ML = "https://connect.mailerlite.com/api";
-const ORIGINS = ["https://www.selinebeci.com", "https://selinebeci.com"];
-// list → [MailerLite group to add them to (null: the form already did), source in meta_leads]
-const LISTS: Record<string, [string | null, string]> = {
-  strategy_details: ["Strategy Session - Details Entered", "booking_page"],
-  free_guide_site: [null, "website_guide"],
+const ORIGINS = ["https://www.selinebeci.com", "https://selinebeci.com", "https://www.authenticselfhypnotherapy.com.au", "https://authenticselfhypnotherapy.com.au"];
+// list → [MailerLite group to add them to (null: the form already did), source in meta_leads, form name on the Leads page]
+const LISTS: Record<string, [string | null, string, string]> = {
+  strategy_details: ["Strategy Session - Details Entered", "booking_page", "Website booking form"],
+  free_guide_site: [null, "website_guide", "Website free guide form"],
+  // authenticselfhypnotherapy.com.au newsletter / journaling prompts guide (was Mailchimp until Dec 2026)
+  authentic_guide: ["Authentic Self - Journaling Prompts Guide", "website_guide", "Authentic Self journaling guide form"],
 };
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 
@@ -45,11 +47,11 @@ async function groupId(key: string, name: string) {
 const clip = (v: unknown, n = 120) => String(v ?? "").trim().slice(0, n);
 
 // One row per person per source: a repeat sign-up updates their row (and keeps the first ad unless a new one is known).
-async function saveLead(source: string, email: string, b: any, mlStatus: string, mlError: string | null, at?: string) {
+async function saveLead(source: string, email: string, b: any, mlStatus: string, mlError: string | null, at?: string, formName?: string) {
   const name = [clip(b.first_name), clip(b.last_name)].filter(Boolean).join(" ") || null;
   const row: Record<string, unknown> = {
     source, email, full_name: name, phone: clip(b.phone, 40) || null, mailerlite_status: mlStatus, mailerlite_error: mlError, updated_at: new Date().toISOString(),
-    form_name: source === "website_guide" ? "Website free guide form" : "Website booking form",
+    form_name: formName || (source === "website_guide" ? "Website free guide form" : "Website booking form"),
   };
   if (clip(b.utm_content)) row.ad_name = clip(b.utm_content, 200);
   if (clip(b.utm_campaign)) row.campaign_name = clip(b.utm_campaign, 200);
@@ -105,7 +107,7 @@ Deno.serve(async (req) => {
   const list = LISTS[String(b.list || "")];
   const email = String(b.email || "").trim().toLowerCase().slice(0, 200);
   if (!list || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return new Response(JSON.stringify({ error: "INVALID" }), { status: 400, headers: h });
-  const [group, source] = list;
+  const [group, source, formName] = list;
 
   let status = "skipped", err: string | null = null;
   if (!group) status = "added"; // the free guide form adds them to MailerLite itself
@@ -125,6 +127,6 @@ Deno.serve(async (req) => {
       console.error("mailerlite", err);
     }
   }
-  await saveLead(source, email, b, status, err);
+  await saveLead(source, email, b, status, err, undefined, formName);
   return new Response(JSON.stringify(status === "failed" ? { error: "MAILERLITE" } : { ok: true }), { status: status === "failed" ? 502 : 200, headers: h });
 });
