@@ -1,7 +1,7 @@
 // Booking API for the Selin Ebeci / Authentic Self scheduling system.
 // Routes (all under /functions/v1/booking):
 //   GET  ?action=type&business=selin-ebeci&type=<slug>          -> type details + intake fields
-//   GET  ?action=slots&business=..&type=..&from=YYYY-MM-DD&days=N -> available start times
+//   GET  ?action=slots&business=..&type=..&from=YYYY-MM-DD&days=N -> available start times (&quick=<code>: no minimum notice)
 //   POST {action:"book", ...}                                    -> create booking
 //   GET  ?action=booking&token=<manage_token>                     -> booking details
 //   POST {action:"cancel", token}                                 -> cancel booking
@@ -76,7 +76,16 @@ async function loadType(business: string, slug: string) {
   return { biz, type, calendars: cals ?? [] };
 }
 
-async function computeSlots(ctx: NonNullable<Awaited<ReturnType<typeof loadType>>>, from: string, days: number, excludeBookingId?: string) {
+// Selin's private "book now" link (selinebeci.com/strategy/?quick=<code>#book): the minimum notice doesn't apply, so a person she
+// sends it to can book any free time today. Only the code's SHA-256 is kept here. Ad visitors use the normal link and the normal notice.
+const QUICK_HASH = "a35582b4cf7886bc2af19abe4b9ce79151c9597add9f84186c1202441a4a1efc";
+async function isQuick(code: unknown) {
+  if (typeof code !== "string" || !code || code.length > 64) return false;
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code)));
+  return Array.from(d).map((b) => b.toString(16).padStart(2, "0")).join("") === QUICK_HASH;
+}
+
+async function computeSlots(ctx: NonNullable<Awaited<ReturnType<typeof loadType>>>, from: string, days: number, excludeBookingId?: string, noNotice = false) {
   const { type, calendars, biz } = ctx;
   const tz = calendars[0]?.timezone ?? biz.timezone ?? "Australia/Sydney";
   const now = Date.now();
@@ -136,7 +145,7 @@ async function computeSlots(ctx: NonNullable<Awaited<ReturnType<typeof loadType>
       const wEnd = zoned(d, w.end_time, tz).getTime();
       for (let s = wStart; s + mins(type.duration_minutes) <= wEnd; s += mins(type.slot_interval_minutes || 30)) {
         const e = s + mins(type.duration_minutes);
-        if (s < now + mins(type.min_notice_minutes ?? 0)) continue;
+        if (s < now + mins(noNotice ? 5 : (type.min_notice_minutes ?? 0))) continue;
         const bs = s - mins(type.padding_before_minutes ?? 0), be = e + mins(type.padding_after_minutes ?? 0);
         if (busy.some(([a, b]) => overlaps(bs, be, a, b))) continue;
         const iso = new Date(s).toISOString();
@@ -512,7 +521,7 @@ async function handleBook(body: any) {
 
   const tz = ctx.calendars[0]?.timezone ?? "Australia/Sydney";
   const day = localDate(start, tz);
-  const { slots } = await computeSlots(ctx, day, 1);
+  const { slots } = await computeSlots(ctx, day, 1, undefined, await isQuick(body.quick));
   const slot = slots.find((s) => s.start === start.toISOString());
   if (!slot) return json({ error: "Sorry, that time has just been taken. Please choose another." }, 409);
 
@@ -891,7 +900,7 @@ Deno.serve(async (req) => {
         }
         const from = url.searchParams.get("from") ?? localDate(new Date(), "Australia/Sydney");
         const days = Number(url.searchParams.get("days") ?? 14);
-        return json(await computeSlots(ctx, from, days));
+        return json(await computeSlots(ctx, from, days, undefined, await isQuick(url.searchParams.get("quick"))));
       }
       if (action === "reminders") return handleReminders();
       if (action === "booking") return handleGetBooking(url.searchParams.get("token") ?? "");

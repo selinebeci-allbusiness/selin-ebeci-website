@@ -48,10 +48,21 @@
     if (m < 1 || m > 12 || d < 1 || d > max[m - 1]) return null;
     return (d < 10 ? "0" : "") + d + "/" + (m < 10 ? "0" : "") + m;
   }
+  // Selin's private "book now" link (?quick=<code>) lets the person book times inside the usual notice period.
+  // Remembered for this browser tab so it survives moving between pages.
+  var quick = (function () {
+    try {
+      var q = new URLSearchParams(location.search).get("quick");
+      if (q) sessionStorage.setItem("sbQuick", q);
+      return q || sessionStorage.getItem("sbQuick") || "";
+    } catch (e) { return new URLSearchParams(location.search).get("quick") || ""; }
+  })();
   function get(params) {
+    if (quick && params.action === "slots") params.quick = quick;
     return fetch(API + "?" + new URLSearchParams(params)).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || "Error"); return j; }); });
   }
   function post(body) {
+    if (quick && body.action === "book") body.quick = quick;
     return fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) { var err = new Error(j.error || "Error"); err.fieldId = j.field_id; throw err; } return j; }); });
   }
