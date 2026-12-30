@@ -16,6 +16,28 @@ export const PLANS: Record<string, {
   "mastery-plan": { name: "Mastery Package (payment plan)", amount: 40000, sessions: 12, audios: 4, every: { weeks: 2, payments: 6 }, summary: "$400 AUD × 6, paid fortnightly" },
 };
 
+// Busy prices: when 3 or more offers were paid in the last 7 days (Selin Ebeci and Authentic Self together), new offers emails
+// use these. Initial session $500; everything else doubled. A client is always charged the prices their email showed.
+export const BUSY_PLANS: typeof PLANS = {
+  "initial":      { ...PLANS["initial"], amount: 50000, summary: "$500 AUD" },
+  "subscription": { ...PLANS["subscription"], amount: 40000, summary: "$400 AUD weekly, 14 payments, cancel anytime" },
+  "holding-full": { ...PLANS["holding-full"], amount: 144000, summary: "$1,440 AUD, paid in full" },
+  "holding-plan": { ...PLANS["holding-plan"], amount: 72000, summary: "$720 AUD × 2, paid fortnightly" },
+  "deep-full":    { ...PLANS["deep-full"], amount: 264000, summary: "$2,640 AUD, paid in full" },
+  "deep-plan":    { ...PLANS["deep-plan"], amount: 88000, summary: "$880 AUD × 3, paid fortnightly" },
+  "mastery-full": { ...PLANS["mastery-full"], amount: 480000, summary: "$4,800 AUD, paid in full" },
+  "mastery-plan": { ...PLANS["mastery-plan"], amount: 80000, summary: "$800 AUD × 6, paid fortnightly" },
+};
+// The price line under each option in the offers email, for busy prices (standard ones come from offer_options.price_label).
+export const BUSY_LABELS: Record<string, string> = {
+  "initial": "$500 AUD",
+  "subscription": "14 payments of $400 AUD on a weekly subscription, cancel anytime",
+  "holding-full": "$1,440 AUD", "holding-plan": "$1,440 AUD",
+  "deep-full": "$2,640 AUD", "deep-plan": "$2,640 AUD",
+  "mastery-full": "$4,800 AUD", "mastery-plan": "$4,800 AUD",
+};
+export const planFor = (slug: string, tier?: string | null) => (tier === "busy" ? BUSY_PLANS : PLANS)[slug];
+
 const KEY = () => Deno.env.get("STRIPE_SECRET_KEY");
 export const stripeReady = () => !!KEY();
 
@@ -42,9 +64,9 @@ export async function stripe(method: "GET" | "POST", path: string, body?: Record
   return data;
 }
 
-export async function createCheckout(o: { offerId: string; token: string; choice: string; email?: string; customer?: string; site: string }) {
-  const p = PLANS[o.choice];
-  const meta = { offer_id: o.offerId, choice: o.choice };
+export async function createCheckout(o: { offerId: string; token: string; choice: string; tier?: string; email?: string; customer?: string; site: string }) {
+  const p = planFor(o.choice, o.tier);
+  const meta = { offer_id: o.offerId, choice: o.choice, tier: o.tier === "busy" ? "busy" : "standard" };
   const price: Record<string, unknown> = { currency: "aud", unit_amount: p.amount, product_data: { name: p.name } };
   if (p.every) price.recurring = { interval: "week", interval_count: p.every.weeks };
   const back = `${o.site}/next-steps/?t=${o.token}`;

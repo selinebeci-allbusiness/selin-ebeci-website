@@ -7,8 +7,10 @@
 //   POST {action:"checkout", t, choice}                             -> Stripe Checkout link for the chosen option
 //   POST {action:"confirm", t, session_id}                          -> after Stripe: record the payment and add the sessions
 //   GET  ?action=reconcile                                          -> (cron) records any paid checkouts that never came back to the page
+// Busy prices: when 3+ offers were paid in the last 7 days, a newly emailed offer gets price_tier "busy" (pay.ts BUSY_PLANS:
+// Initial $500, everything else doubled). The client is shown and charged their offer's tier, even if the level changes later.
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { PLANS, stripe, stripeReady, createCheckout, capSubscription } from "./pay.ts";
+import { PLANS, BUSY_LABELS, planFor, stripe, stripeReady, createCheckout, capSubscription } from "./pay.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const sb = createClient(URL_, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -158,6 +160,18 @@ async function sendAttendanceSms(bookingId: string, clientId: string, phone: str
   return status;
 }
 
+// Busy prices apply while 3 or more offers were paid in the last 7 days (both businesses share this table).
+const BUSY_SALES = 3;
+async function priceTierNow() {
+  const { count } = await sb.from("client_offers").select("id", { count: "exact", head: true }).gte("paid_at", new Date(Date.now() - 7 * 86400000).toISOString());
+  return (count ?? 0) >= BUSY_SALES ? "busy" : "standard";
+}
+// Options with the price line for this client's tier.
+async function optionsFor(tier?: string | null) {
+  const list = await activeOptions();
+  return tier === "busy" ? list.map((x: any) => ({ ...x, price_label: BUSY_LABELS[x.slug] ?? x.price_label })) : list;
+}
+
 async function activeOptions() {
   const { data } = await sb.from("offer_options").select("slug,option_number,option_title,option_subtitle,label,price_label,description,sort_order").eq("is_active", true).order("sort_order");
   return data ?? [];
@@ -169,12 +183,14 @@ async function sendOffers(bookingId: string, sendFollowUpSms = false) {
   if (!b || !c?.email) return { error: "This client has no email address." };
   const { data: biz } = await sb.from("businesses").select("*").eq("slug", OFFER_BUSINESS).single();
   let { data: offer } = await sb.from("client_offers").select("*").eq("booking_id", b.id).maybeSingle();
-  if (!offer) ({ data: offer } = await sb.from("client_offers").insert({ booking_id: b.id, client_id: b.client_id }).select("*").single());
+  if (!offer) ({ data: offer } = await sb.from("client_offers").insert({ booking_id: b.id, client_id: b.client_id, price_tier: await priceTierNow() }).select("*").single());
+  // The price level is set when the offers are first emailed; a resend shows the same prices.
+  else if (!offer.sent_at && !offer.paid_at) ({ data: offer } = await sb.from("client_offers").update({ price_tier: await priceTierNow() }).eq("id", offer.id).select("*").single());
   const first = (c.first_name ?? "").trim() || "there";
   const subject = `${first}, 🌱 thank you for scheduling your session – next steps ✨`;
   const { data: n } = await sb.from("notifications").insert({ booking_id: b.id, client_id: b.client_id, channel: "email", kind: "follow_up" }).select("id").single();
   try {
-    const r = await sendEmail(c.email, subject, offersEmail(biz, first, offer!.token, await activeOptions()), biz);
+    const r = await sendEmail(c.email, subject, offersEmail(biz, first, offer!.token, await optionsFor(offer!.price_tier)), biz);
     if (r.skipped) {
       await sb.from("notifications").update({ status: "skipped", error: "No email provider configured" }).eq("id", n!.id);
       return { error: "Email isn't set up, so the offers were not sent.", offer };
@@ -218,10 +234,10 @@ async function handleRenewalOffer(code: string) {
   if (!packageIsFullyBooked(credit)) return json({ error: "You still have sessions to book in this package." }, 409);
 
   const { error: writeError } = await sb.from("client_offers")
-    .upsert({ renewal_credit_id: credit.id, client_id: credit.client_id }, { onConflict: "renewal_credit_id", ignoreDuplicates: true });
+    .upsert({ renewal_credit_id: credit.id, client_id: credit.client_id, price_tier: await priceTierNow() }, { onConflict: "renewal_credit_id", ignoreDuplicates: true });
   if (writeError) return json({ error: "Couldn't load purchase options. Please try again." }, 500);
   const { data: offer, error: offerError } = await sb.from("client_offers")
-    .select("id, token, paid_at").eq("renewal_credit_id", credit.id).single();
+    .select("id, token, paid_at, price_tier").eq("renewal_credit_id", credit.id).single();
   if (offerError || !offer) return json({ error: "Couldn't load purchase options. Please try again." }, 500);
 
   const response = offer.paid_at
@@ -229,7 +245,7 @@ async function handleRenewalOffer(code: string) {
     : json({
       next_url: `/next-steps/?t=${offer.token}`,
       options: (await activeOptions()).filter((option) => PLANS[option.slug]).map((option) => ({
-        slug: option.slug, label: option.label, price: PLANS[option.slug].summary,
+        slug: option.slug, label: option.label, price: planFor(option.slug, offer.price_tier).summary,
       })),
     });
   response.headers.set("Cache-Control", "private, no-store");
@@ -238,10 +254,10 @@ async function handleRenewalOffer(code: string) {
 
 async function handleGetOffer(token: string) {
   if (!UUID.test(token)) return json({ error: "This link isn't valid." }, 404);
-  const { data: o } = await sb.from("client_offers").select("id,choice,paid_at,clients(first_name)").eq("token", token).maybeSingle();
+  const { data: o } = await sb.from("client_offers").select("id,choice,paid_at,price_tier,clients(first_name)").eq("token", token).maybeSingle();
   if (!o) return json({ error: "This link isn't valid." }, 404);
   const book_url = o.paid_at ? await bookUrl(o.id) : null;
-  const options = (await activeOptions()).map((x: any) => ({ ...x, payment: PLANS[x.slug]?.summary ?? x.price_label }));
+  const options = (await optionsFor(o.price_tier)).map((x: any) => ({ ...x, payment: planFor(x.slug, o.price_tier)?.summary ?? x.price_label }));
   return json({ first_name: (o.clients as any)?.first_name ?? "", choice: o.choice, paid: !!o.paid_at, book_url, can_pay: stripeReady(), options });
 }
 
@@ -259,7 +275,7 @@ async function handleCheckout(token: string, choice: string) {
   if (!PLANS[choice]) return json({ error: "Please choose an option first." }, 400);
   if (!stripeReady()) return json({ error: "Online payment isn't switched on yet. Please contact hello@selinebeci.com to book." }, 503);
   const { data: o } = await sb.from("client_offers")
-    .select("id,paid_at,renewal_credit_id,renewal:client_credits(sessions_total,sessions_used),clients(email,stripe_customer_id)")
+    .select("id,paid_at,price_tier,renewal_credit_id,renewal:client_credits(sessions_total,sessions_used),clients(email,stripe_customer_id)")
     .eq("token", token).maybeSingle();
   if (!o) return json({ error: "This link isn't valid." }, 404);
   if (o.paid_at) return json({ error: "You've already booked and paid. Selin will be in touch." }, 409);
@@ -270,7 +286,7 @@ async function handleCheckout(token: string, choice: string) {
   await sb.from("client_offers").update({ choice, chosen_at: new Date().toISOString() }).eq("id", o.id);
   const c: any = o.clients;
   const { data: biz } = await sb.from("businesses").select("website").eq("slug", OFFER_BUSINESS).single();
-  const s = await createCheckout({ offerId: o.id, token, choice, email: c?.email ?? undefined, customer: c?.stripe_customer_id ?? undefined, site: biz?.website ?? "https://www.selinebeci.com" });
+  const s = await createCheckout({ offerId: o.id, token, choice, tier: o.price_tier, email: c?.email ?? undefined, customer: c?.stripe_customer_id ?? undefined, site: biz?.website ?? "https://www.selinebeci.com" });
   return json({ url: s.url });
 }
 
@@ -278,7 +294,8 @@ async function handleCheckout(token: string, choice: string) {
 // payment plan capped at its number of payments, and an alert email to Selin.
 async function finalize(session: any) {
   const offerId = session?.metadata?.offer_id, choice = session?.metadata?.choice;
-  const plan = PLANS[choice];
+  const busy = session?.metadata?.tier === "busy";
+  const plan = planFor(choice, busy ? "busy" : "standard");
   if (!offerId || !plan || session.status !== "complete" || !["paid", "no_payment_required"].includes(session.payment_status)) return { done: false };
   const { data: offer } = await sb.from("client_offers").select("id,client_id,paid_at,clients(first_name,last_name,email,stripe_customer_id)").eq("id", offerId).maybeSingle();
   if (!offer) return { done: false };
@@ -311,7 +328,7 @@ async function finalize(session: any) {
   try {
     const to = (biz?.brand?.admin_email as string) || biz?.email;
     if (to) await sendEmail(to, `Paid: ${c?.first_name ?? ""} ${c?.last_name ?? ""}, ${plan.name}`.trim(),
-      `<p style="font-family:Arial,sans-serif;font-size:15px">${esc(`${c?.first_name ?? ""} ${c?.last_name ?? ""}`.trim())} (${esc(c?.email ?? "")}) booked and paid for <strong>${esc(plan.name)}</strong>: ${esc(plan.summary)}.${esc(capNote)}<br>${plan.sessions} session${plan.sessions > 1 ? "s" : ""} added to their account.</p>`, biz);
+      `<p style="font-family:Arial,sans-serif;font-size:15px">${esc(`${c?.first_name ?? ""} ${c?.last_name ?? ""}`.trim())} (${esc(c?.email ?? "")}) booked and paid for <strong>${esc(plan.name)}</strong>: ${esc(plan.summary)}${busy ? " (higher busy-week price)" : ""}.${esc(capNote)}<br>${plan.sessions} session${plan.sessions > 1 ? "s" : ""} added to their account.</p>`, biz);
   } catch (_) { /* the payment is recorded either way */ }
   return { done: true };
 }
