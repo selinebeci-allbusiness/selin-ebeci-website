@@ -182,6 +182,14 @@ const esc = (s: string) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&
 function fmtWhen(iso: string, tz: string) {
   return new Intl.DateTimeFormat("en-AU", { timeZone: tz, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(new Date(iso));
 }
+// Selin's alerts always show Sydney time; when the client is elsewhere, their local time follows in brackets.
+function adminWhen(iso: string, clientTz?: string | null) {
+  const syd = fmtWhen(iso, "Australia/Sydney");
+  if (!clientTz || !validTz(clientTz) || tzOffsetMin(new Date(iso), clientTz) === tzOffsetMin(new Date(iso), "Australia/Sydney")) return syd;
+  const local = new Intl.DateTimeFormat("en-AU", { timeZone: clientTz, weekday: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+  const place = clientTz.split("/").pop()!.replace(/_/g, " ");
+  return `${syd} (${local} in ${place})`;
+}
 async function notify(bookingId: string, clientId: string, kind: string, to: string, subject: string, html: string, biz: any, copyBusiness = true, attachments?: unknown[]) {
   const replyTo = kind === "admin_alert" ? undefined : (biz?.brand?.email_from ?? biz?.email ?? undefined);
   const { data: n } = await sb.from("notifications").insert({ booking_id: bookingId, client_id: clientId, channel: "email", kind }).select("id").single();
@@ -567,8 +575,9 @@ async function handleBook(body: any) {
   const html = confirmationHtml(biz, type, first, booking.starts_at, body.timezone || tz, booking.video_link, booking.manage_token, "confirmed");
   await notify(booking.id, client.id, "confirmation", email, `Confirmed: ${type.name}, ${when}`, html, biz, !adminTo(biz), icsInvite("REQUEST", booking, type, biz, { name: `${first} ${last}`, email }));
   await confirmSms(booking, client.id, type, biz, first, phone, body.timezone || tz);
-  if (adminTo(biz)) await notify(booking.id, client.id, "admin_alert", adminTo(biz)!, `New booking: ${first} ${last}, ${when}`,
-    alertHtml(`<p style="margin:0 0 6px">${esc(first)} ${esc(last)} (${esc(email)}, ${esc(phone)}) booked <strong>${esc(type.name)}</strong> for ${esc(when)}.</p>${booking.video_link ? `<p style="margin:0 0 6px">Meet: ${esc(booking.video_link)}</p>` : ""}${(fields ?? []).filter((f) => answers[f.id]).map((f) => `<p style="margin:0 0 6px"><strong>${esc(f.label)}</strong><br>${esc(String(answers[f.id]))}</p>`).join("")}${coupon ? `<p style="margin:0 0 6px"><strong>Coupon code</strong><br>${esc(coupon.code)}</p>` : ""}${body.notes ? `<p style="margin:0">Notes: ${esc(body.notes)}</p>` : ""}`, html), biz);
+  const sydWhen = adminWhen(booking.starts_at, body.timezone);
+  if (adminTo(biz)) await notify(booking.id, client.id, "admin_alert", adminTo(biz)!, `New booking: ${first} ${last}, ${sydWhen}`,
+    alertHtml(`<p style="margin:0 0 6px">${esc(first)} ${esc(last)} (${esc(email)}, ${esc(phone)}) booked <strong>${esc(type.name)}</strong> for ${esc(sydWhen)}.</p>${booking.video_link ? `<p style="margin:0 0 6px">Meet: ${esc(booking.video_link)}</p>` : ""}${(fields ?? []).filter((f) => answers[f.id]).map((f) => `<p style="margin:0 0 6px"><strong>${esc(f.label)}</strong><br>${esc(String(answers[f.id]))}</p>`).join("")}${coupon ? `<p style="margin:0 0 6px"><strong>Coupon code</strong><br>${esc(coupon.code)}</p>` : ""}${body.notes ? `<p style="margin:0">Notes: ${esc(body.notes)}</p>` : ""}`, html), biz);
 
   return json({ ok: true, booking: { start: booking.starts_at, end: booking.ends_at, type: type.name, token: booking.manage_token, video_link: booking.video_link } });
 }
@@ -664,8 +673,8 @@ async function handleCreditBook(body: any, ctx: NonNullable<Awaited<ReturnType<t
   await notify(booking.id, c.id, "confirmation", c.email, `Confirmed: ${type.name}, ${when}`, html, biz, !adminTo(biz), icsInvite("REQUEST", booking, type, biz, { name, email: c.email }));
   await confirmSms(booking, c.id, type, biz, c.first_name, c.phone ?? "", clientTz || tz);
   const left = cr.sessions_total - cr.sessions_used - 1;
-  if (adminTo(biz)) await notify(booking.id, c.id, "admin_alert", adminTo(biz)!, `New session: ${name}, ${fmtWhen(booking.starts_at, tz)}`,
-    alertHtml(`<p style="margin:0 0 6px">${esc(name)} (${esc(c.email)}${c.phone ? ", " + esc(c.phone) : ""}) booked <strong>${esc(type.name)}</strong> for ${esc(fmtWhen(booking.starts_at, tz))}.</p><p style="margin:0 0 6px">Package: session ${cr.sessions_used + 1} of ${cr.sessions_total} (${left} left to book).</p>${booking.video_link ? `<p style="margin:0 0 6px">Meet: ${esc(booking.video_link)}</p>` : ""}`, html), biz);
+  if (adminTo(biz)) await notify(booking.id, c.id, "admin_alert", adminTo(biz)!, `New session: ${name}, ${adminWhen(booking.starts_at, clientTz)}`,
+    alertHtml(`<p style="margin:0 0 6px">${esc(name)} (${esc(c.email)}${c.phone ? ", " + esc(c.phone) : ""}) booked <strong>${esc(type.name)}</strong> for ${esc(adminWhen(booking.starts_at, clientTz))}.</p><p style="margin:0 0 6px">Package: session ${cr.sessions_used + 1} of ${cr.sessions_total} (${left} left to book).</p>${booking.video_link ? `<p style="margin:0 0 6px">Meet: ${esc(booking.video_link)}</p>` : ""}`, html), biz);
   return json({ ok: true, remaining: left, booking: { start: booking.starts_at, end: booking.ends_at, type: type.name, token: booking.manage_token, video_link: booking.video_link } });
 }
 
@@ -739,8 +748,9 @@ async function handleAdminBook(body: any) {
     if (client.phone) { await confirmSms(booking, client.id, type, biz, first, client.phone, tz); sent.sms = true; }
   }
   const pkg = credit ? `<p style="margin:0 0 6px">Package: session ${credit.sessions_used + 1} of ${credit.sessions_total} (${credit.sessions_total - credit.sessions_used - 1} left).</p>` : "";
-  if (adminTo(biz)) await notify(booking.id, client.id, "admin_alert", adminTo(biz)!, `Booked by you: ${name}, ${when}`,
-    alertHtml(`<p style="margin:0 0 6px">You booked ${esc(name)}${client.email ? ` (${esc(client.email)}${client.phone ? ", " + esc(client.phone) : ""})` : ""} for <strong>${esc(type.name)}</strong> on ${esc(when)}.</p>${pkg}${booking.video_link ? `<p style="margin:0 0 6px">Meet: ${esc(booking.video_link)}</p>` : ""}`, html), biz);
+  const sydWhen = adminWhen(booking.starts_at, tz);
+  if (adminTo(biz)) await notify(booking.id, client.id, "admin_alert", adminTo(biz)!, `Booked by you: ${name}, ${sydWhen}`,
+    alertHtml(`<p style="margin:0 0 6px">You booked ${esc(name)}${client.email ? ` (${esc(client.email)}${client.phone ? ", " + esc(client.phone) : ""})` : ""} for <strong>${esc(type.name)}</strong> on ${esc(sydWhen)}.</p>${pkg}${booking.video_link ? `<p style="margin:0 0 6px">Meet: ${esc(booking.video_link)}</p>` : ""}`, html), biz);
   return json({ ok: true, sent, booking: { id: booking.id, start: booking.starts_at, end: booking.ends_at, type: type.name, video_link: booking.video_link } });
 }
 // Like loadType, but private and inactive types are fine for Selin.
@@ -816,7 +826,7 @@ async function handleCancel(identifier: string, reason?: string, admin = false) 
   }
   const cancelHtml = emailShell(biz, `<p style="margin:0 0 10px">Hello beautiful soul,</p><p style="margin:0 0 10px">Your ${esc(at.name)} on <strong>${esc(fmtWhen(b.starts_at, b.client_timezone || "Australia/Sydney"))}</strong> has been cancelled.</p>${back}<p style="margin:0 0 10px">If you'd like to book another time, you can do so here: ${again}</p>`);
   if (c.email) await notify(b.id, b.client_id, "cancellation", c.email, `Cancelled: ${at.name}`, cancelHtml, biz, !adminTo(biz), icsInvite("CANCEL", b, at, biz, { name: c.first_name, email: c.email }));
-  if (adminTo(biz)) await notify(b.id, b.client_id, "admin_alert", adminTo(biz)!, `Booking cancelled: ${c.first_name}`, alertHtml(`<p style="margin:0">${admin ? "Selin cancelled the appointment for " : ""}${esc(c.first_name)} (${esc(c.email)})${admin ? ": " : " cancelled "}${esc(at.name)} on ${esc(fmtWhen(b.starts_at, "Australia/Sydney"))}.</p>`, cancelHtml), biz);
+  if (adminTo(biz)) await notify(b.id, b.client_id, "admin_alert", adminTo(biz)!, `Booking cancelled: ${c.first_name}`, alertHtml(`<p style="margin:0">${admin ? "Selin cancelled the appointment for " : ""}${esc(c.first_name)} (${esc(c.email)})${admin ? ": " : " cancelled "}${esc(at.name)} on ${esc(adminWhen(b.starts_at, b.client_timezone))}.</p>`, cancelHtml), biz);
   return json({ ok: true });
 }
 
@@ -872,8 +882,8 @@ async function handleReschedule(identifier: string, newStart: string, newTz?: st
   const when = fmtWhen(new Date(s).toISOString(), b.client_timezone || tz);
   const reHtml = confirmationHtml(biz, t, c.first_name, new Date(s).toISOString(), b.client_timezone || tz, b.video_link, b.manage_token, "rescheduled");
   if (c.email) await notify(b.id, b.client_id, "reschedule", c.email, `Rescheduled: ${t.name}, ${when}`, reHtml, biz, !adminTo(biz), icsInvite("REQUEST", { ...b, starts_at: new Date(s).toISOString(), ends_at: new Date(e).toISOString() }, t, biz, { name: `${c.first_name} ${c.last_name ?? ""}`.trim(), email: c.email }));
-  if (adminTo(biz)) await notify(b.id, b.client_id, "admin_alert", adminTo(biz)!, `Rescheduled: ${c.first_name} ${c.last_name ?? ""}, ${fmtWhen(new Date(s).toISOString(), tz)}`,
-    alertHtml(`<p style="margin:0">${admin ? "Selin moved the appointment for " : ""}${esc(c.first_name)} ${esc(c.last_name ?? "")} (${esc(c.email)})${admin ? ": " : " moved their "}${esc(t.name)} from ${esc(fmtWhen(oldStart, tz))} to <strong>${esc(fmtWhen(new Date(s).toISOString(), tz))}</strong>.</p>`, reHtml), biz);
+  if (adminTo(biz)) await notify(b.id, b.client_id, "admin_alert", adminTo(biz)!, `Rescheduled: ${c.first_name} ${c.last_name ?? ""}, ${adminWhen(new Date(s).toISOString(), b.client_timezone)}`,
+    alertHtml(`<p style="margin:0">${admin ? "Selin moved the appointment for " : ""}${esc(c.first_name)} ${esc(c.last_name ?? "")} (${esc(c.email)})${admin ? ": " : " moved their "}${esc(t.name)} from ${esc(fmtWhen(oldStart, "Australia/Sydney"))} to <strong>${esc(adminWhen(new Date(s).toISOString(), b.client_timezone))}</strong>.</p>`, reHtml), biz);
   return json({ ok: true, booking: { start: new Date(s).toISOString(), end: new Date(e).toISOString() } });
 }
 
