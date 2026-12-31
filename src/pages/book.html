@@ -392,20 +392,30 @@
     });
   });
 
-  // Buy button: creates a Stripe Checkout for the book and goes there. The ad the visitor came from travels with the order.
-  var buy = document.querySelector('.bk-buy'), msg = document.querySelector('.bk-msg');
-  buy.addEventListener('click', function () {
-    buy.disabled = true; buy.textContent = 'Opening secure checkout…'; msg.textContent = '';
-    try { fbq('track', 'InitiateCheckout', { value: 4.99, currency: 'AUD' }); } catch (e) {}
+  // Every "Get my copy" button goes straight to Stripe Checkout (no scrolling to the order box first).
+  // The ad the visitor came from travels with the order.
+  var buy = document.querySelector('.bk-buy'), msg = document.querySelector('.bk-msg'), busy = false;
+  var buttons = [buy].concat([].slice.call(document.querySelectorAll('a[href="#order"]')));
+  function checkout(e) {
+    if (e) e.preventDefault();
+    if (busy) return; busy = true;
+    var el = e && e.currentTarget, label = el ? el.textContent : '';
+    if (el) el.textContent = 'Opening checkout…';
+    try { fbq('track', 'InitiateCheckout', { value: 4.99, currency: 'AUD' }); } catch (x) {}
     var tags = (window.sbSourceTags && window.sbSourceTags()) || {};
     fetch('https://tcglzmwtmkylvhrxxosg.supabase.co/functions/v1/book', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(Object.assign({ action: 'checkout' }, tags))
     }).then(function (r) { return r.json(); })
       .then(function (j) { if (!j.url) throw j; location.href = j.url; })
-      .catch(function () { buy.disabled = false; buy.textContent = 'Yes! Get my copy · $4.99'; msg.textContent = 'Sorry, something went wrong. Please try again, or email hello@selinebeci.com.'; });
-  });
-  window.addEventListener('pageshow', function (e) { if (e.persisted) { buy.disabled = false; buy.textContent = 'Yes! Get my copy · $4.99'; } });
+      .catch(function () {
+        busy = false; if (el) el.textContent = label;
+        document.getElementById('order').scrollIntoView({ behavior: 'smooth' });
+        msg.textContent = 'Sorry, something went wrong. Please try again, or email hello@selinebeci.com.';
+      });
+  }
+  buttons.forEach(function (b) { if (b) b.addEventListener('click', checkout); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); }); // back from Stripe: fresh buttons
 
   // The floating button (phones) shows once the first button has scrolled away, and hides at the order form.
   var s = document.querySelector('.bk-sticky'), h = document.querySelector('.bk-hero'), o = document.getElementById('order');
