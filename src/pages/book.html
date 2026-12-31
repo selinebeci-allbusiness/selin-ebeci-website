@@ -446,7 +446,8 @@
       if (j.url) { location.href = j.url; return; }
       if (!j.client_secret) throw j;
       return loadStripe().then(function () {
-        return Stripe(j.publishable_key).initEmbeddedCheckout({ fetchClientSecret: function () { return Promise.resolve(j.client_secret); } });
+        var st = Stripe(j.publishable_key), make = st.createEmbeddedCheckoutPage || st.initEmbeddedCheckout; // Stripe renamed this in 2026
+        return make.call(st, { fetchClientSecret: function () { return Promise.resolve(j.client_secret); } });
       }).then(function (c) {
         live = c; mount.innerHTML = ''; modal.hidden = false; document.documentElement.style.overflow = 'hidden';
         c.mount('#bk-pay-mount'); reset();

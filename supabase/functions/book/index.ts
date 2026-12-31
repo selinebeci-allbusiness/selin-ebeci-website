@@ -179,7 +179,7 @@ Deno.serve(async (req) => {
         customer_creation: "if_required",
         billing_address_collection: "auto",
         allow_promotion_codes: true,
-        ...(embedded ? { ui_mode: "embedded", return_url: thanks } : { success_url: thanks, cancel_url: `${SITE}/book/#order` }),
+        ...(embedded ? { ui_mode: "embedded_page", return_url: thanks } : { success_url: thanks, cancel_url: `${SITE}/book/#order` }),
       });
       return json(h, embedded ? { client_secret: s.client_secret, publishable_key: pk } : { url: s.url });
     }
