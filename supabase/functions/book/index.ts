@@ -1,5 +1,5 @@
 // Beyond the Familiar (selinebeci.com/book): $4.99 AUD digital book on the hypnotherapy Stripe account (STRIPE_SECRET_KEY).
-//   POST {action:"checkout", utm_*}            -> Stripe Checkout URL
+//   POST {action:"checkout", ui?:"embedded", utm_*} -> embedded checkout client secret (with STRIPE_PUBLISHABLE_KEY), else a Checkout URL
 //   GET  ?session_id=cs_...                     -> confirms payment with Stripe, records the order, emails the buyer once,
 //                                                  alerts Selin once, sends Meta Purchase once, returns short-lived download links
 //   GET  ?sweep=1                               -> (cron) finds paid sessions from the last 2 days that never reached the thank-you page
@@ -143,6 +143,10 @@ Deno.serve(async (req) => {
       if (b.action !== "checkout") return json(h, { error: "ACTION" }, 400);
       const clip = (v: unknown) => (typeof v === "string" ? v.slice(0, 200) : undefined);
       const meta = { product: "book", utm_source: clip(b.utm_source), utm_campaign: clip(b.utm_campaign), utm_term: clip(b.utm_term), utm_content: clip(b.utm_content) };
+      // Embedded checkout (a payment panel on the page) once STRIPE_PUBLISHABLE_KEY is set; Stripe's own page until then.
+      const pk = Deno.env.get("STRIPE_PUBLISHABLE_KEY") || "";
+      const embedded = b.ui === "embedded" && pk.startsWith("pk_");
+      const thanks = `${SITE}/book/thank-you/?session_id={CHECKOUT_SESSION_ID}`;
       const s = await stripe("POST", "checkout/sessions", {
         mode: "payment",
         line_items: [{ quantity: 1, price_data: { currency: "aud", unit_amount: PRICE_CENTS, product_data: { name: PRODUCT, description: "The Identity Shift Method™ by Selin Ebeci. Digital book (PDF)." } } }],
@@ -151,10 +155,9 @@ Deno.serve(async (req) => {
         customer_creation: "if_required",
         billing_address_collection: "auto",
         allow_promotion_codes: true,
-        success_url: `${SITE}/book/thank-you/?session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${SITE}/book/#order`,
+        ...(embedded ? { ui_mode: "embedded", return_url: thanks } : { success_url: thanks, cancel_url: `${SITE}/book/#order` }),
       });
-      return json(h, { url: s.url });
+      return json(h, embedded ? { client_secret: s.client_secret, publishable_key: pk } : { url: s.url });
     }
 
     if (url.searchParams.get("sweep")) {
