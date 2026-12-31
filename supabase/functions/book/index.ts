@@ -3,7 +3,7 @@
 //   GET  ?session_id=cs_...                     -> confirms payment with Stripe, records the order, emails the buyer once,
 //                                                  alerts Selin once, sends Meta Purchase once, returns short-lived download links
 //   GET  ?sweep=1                               -> (cron) finds paid sessions from the last 2 days that never reached the thank-you page
-// Files live in the private Storage bucket "book": beyond-the-familiar.pdf and hypnosis-journey.m4a.
+// The book lives in the private Storage bucket "book" as beyond-the-familiar.pdf.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const SITE = "https://www.selinebeci.com";
@@ -12,7 +12,6 @@ const PRICE_CENTS = 499;
 const PRODUCT = "Beyond the Familiar (digital book)";
 const FILES = [
   { path: "beyond-the-familiar.pdf", label: "Download the book (PDF)", name: "Beyond-the-Familiar-Selin-Ebeci.pdf" },
-  { path: "hypnosis-journey.m4a", label: "Download the hypnosis audio", name: "Hypnosis-Journey-Selin-Ebeci.m4a" },
 ];
 const ADMIN = Deno.env.get("ADMIN_NOTIFY_EMAIL") || "hello@selinebeci.com";
 const FROM = "Selin Ebeci <hello@selinebeci.com>";
@@ -73,10 +72,10 @@ function buyerEmail(first: string, link: string) {
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#4D4953;font-size:15px;line-height:1.6">
 <p>Hi ${esc(first || "there")},</p>
 <p>Thank you for buying <strong>Beyond the Familiar</strong>. I'm so glad it's in your hands.</p>
-<p>Your book and the hypnosis audio that goes with the journaling prompts are ready to download here:</p>
+<p>Your book is ready to download here:</p>
 <p style="margin:24px 0"><a href="${link}" style="background:#504D42;color:#fff;text-decoration:none;padding:13px 24px;border-radius:14px 0;font-weight:bold;letter-spacing:.06em;text-transform:uppercase;font-size:13px">Get your book</a></p>
-<p>This link is yours to keep, so you can come back to download the files again on any device.</p>
-<p>A few suggestions as you read: take your time with the reflection questions, do the journaling prompts in Part Four before you listen to the hypnosis audio, and start a little success journal. Small shifts count.</p>
+<p>This link is yours to keep, so you can come back to download the book again on any device.</p>
+<p>A few suggestions as you read: take your time with the reflection questions, give yourself space for the journaling prompts in Part Four, and start a little success journal. Small shifts count.</p>
 <p>When you're ready to go deeper, I'd love to meet you in a free 30-minute strategy session: <a href="${SITE}/strategy/" style="color:#72595C">selinebeci.com/strategy</a></p>
 <p>With love,<br>Selin</p>
 <p style="font-size:12px;color:#91767A;margin-top:28px">Selin Ebeci Hypnotherapy · Byron Bay NSW and online · hello@selinebeci.com<br>Questions about your order? Just reply to this email.</p></div>`;
@@ -84,7 +83,9 @@ function buyerEmail(first: string, link: string) {
 
 // Confirms a Checkout Session and does the one-time work. Returns the order row, or null if not a paid book order.
 async function confirm(sessionId: string) {
-  const s = await stripe("GET", `checkout/sessions/${sessionId}`);
+  let s: any;
+  try { s = await stripe("GET", `checkout/sessions/${sessionId}`); }
+  catch (e) { if (String(e).includes("Stripe 404")) return null; throw e; }
   if (s.payment_status !== "paid" || s.metadata?.product !== "book") return null;
   const email = (s.customer_details?.email || s.customer_email || "").toLowerCase();
   const name = s.customer_details?.name || "";
@@ -144,7 +145,7 @@ Deno.serve(async (req) => {
       const meta = { product: "book", utm_source: clip(b.utm_source), utm_campaign: clip(b.utm_campaign), utm_term: clip(b.utm_term), utm_content: clip(b.utm_content) };
       const s = await stripe("POST", "checkout/sessions", {
         mode: "payment",
-        line_items: [{ quantity: 1, price_data: { currency: "aud", unit_amount: PRICE_CENTS, product_data: { name: PRODUCT, description: "The Identity Shift Method™ by Selin Ebeci. 111-page PDF plus a guided hypnosis audio." } } }],
+        line_items: [{ quantity: 1, price_data: { currency: "aud", unit_amount: PRICE_CENTS, product_data: { name: PRODUCT, description: "The Identity Shift Method™ by Selin Ebeci. Digital book (PDF)." } } }],
         metadata: meta,
         payment_intent_data: { metadata: meta, description: PRODUCT },
         customer_creation: "if_required",

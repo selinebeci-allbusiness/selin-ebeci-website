@@ -23,7 +23,7 @@
       <h1 class="bt-title">Your book is ready</h1>
       <p class="bt-status" aria-live="polite">Confirming your order…</p>
       <div class="bt-links" hidden></div>
-      <p class="bt-small bt-note" hidden>These download buttons work for a few hours. I've also emailed you a link to this page, so you can come back any time to download the files again.</p>
+      <p class="bt-small bt-note" hidden>This download button works for a few hours. I've also emailed you a link to this page, so you can come back any time to download it again.</p>
     </div>
   </div>
 </section>
@@ -34,7 +34,7 @@
     <h2>A few suggestions as you read</h2>
     <ol>
       <li>Take your time with the reflection questions at the end of each chapter. Notice what comes up, without judging it.</li>
-      <li>Complete the journaling prompts in Part Four before you listen to the hypnosis audio. Lie down somewhere comfortable and never listen while driving.</li>
+      <li>Give yourself time with the journaling prompts in Part Four. Your answers make a perfect starting point for a free strategy session.</li>
       <li>Start a little success journal. The subconscious responds to evidence, so write down every small shift you notice.</li>
     </ol>
     <div class="btn-row" style="margin-top:28px">
@@ -59,10 +59,10 @@
       var first = j.first_name ? ', ' + j.first_name : '';
       document.querySelector('.bt-title').textContent = 'Thank you' + first + '. Your book is ready';
       if (!j.ready || !j.links.length) {
-        status.innerHTML = 'Your order is confirmed. Your files are being prepared, and I\u2019ll email them to you shortly. If they haven\u2019t arrived within a few hours, email <a href="mailto:hello@selinebeci.com">hello@selinebeci.com</a>.';
+        status.innerHTML = 'Your order is confirmed. Your book is being prepared, and I\u2019ll email it to you shortly. If it hasn\u2019t arrived within a few hours, email <a href="mailto:hello@selinebeci.com">hello@selinebeci.com</a>.';
         return;
       }
-      status.textContent = 'Download your book and the hypnosis audio below.';
+      status.textContent = 'Download your book below.';
       j.links.forEach(function (l, i) {
         var a = document.createElement('a'); a.className = 'btn' + (i ? ' alt' : ''); a.href = l.url; a.textContent = l.label; box.appendChild(a);
       });
