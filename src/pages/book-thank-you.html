@@ -46,16 +46,18 @@
 
 <script>
 (function () {
-  var sid = new URLSearchParams(location.search).get('session_id') || '';
+  var qs = new URLSearchParams(location.search), sid = qs.get('session_id') || '', dl = qs.get('d') || '';
   var status = document.querySelector('.bt-status'), box = document.querySelector('.bt-links'), note = document.querySelector('.bt-note');
-  if (!/^cs_(live|test)_[A-Za-z0-9]+$/.test(sid)) { status.innerHTML = 'I couldn\u2019t find your order. Please use the link in your email, or contact <a href="mailto:hello@selinebeci.com">hello@selinebeci.com</a>.'; return; }
-  fetch('https://tcglzmwtmkylvhrxxosg.supabase.co/functions/v1/book?session_id=' + encodeURIComponent(sid))
+  if (!dl && !/^cs_(live|test)_[A-Za-z0-9]+$/.test(sid)) { status.innerHTML = 'I couldn\u2019t find your order. Please use the link in your email, or contact <a href="mailto:hello@selinebeci.com">hello@selinebeci.com</a>.'; return; }
+  // From the email (d=): the link itself is the proof of purchase. Straight after checkout (session_id=): confirmed with Stripe.
+  fetch('https://tcglzmwtmkylvhrxxosg.supabase.co/functions/v1/book?' + (dl ? 'd=' + encodeURIComponent(dl) : 'session_id=' + encodeURIComponent(sid)))
     .then(function (r) { return r.json(); })
     .then(function (j) {
+      if (j.error === 'INVALID_LINK') { status.innerHTML = 'This download link isn\u2019t complete. Please copy the whole link from your email, or contact <a href="mailto:hello@selinebeci.com">hello@selinebeci.com</a>.'; return; }
       if (j.error === 'NOT_PAID') { status.innerHTML = 'Your payment hasn\u2019t come through yet. If you\u2019ve just paid, refresh this page in a minute. Otherwise, contact <a href="mailto:hello@selinebeci.com">hello@selinebeci.com</a>.'; return; }
       if (!j.ok) throw j;
       // Meta Purchase, deduplicated with the server copy by the order's session ID. Only once per browser.
-      try { if (!localStorage.getItem('bk_' + sid)) { fbq('track', 'Purchase', { value: j.value || 4.99, currency: 'AUD', content_name: 'Beyond the Familiar' }, { eventID: sid }); localStorage.setItem('bk_' + sid, '1'); } } catch (e) {}
+      try { if (sid && !localStorage.getItem('bk_' + sid)) { fbq('track', 'Purchase', { value: j.value || 4.99, currency: 'AUD', content_name: 'Beyond the Familiar' }, { eventID: sid }); localStorage.setItem('bk_' + sid, '1'); } } catch (e) {}
       var first = j.first_name ? ', ' + j.first_name : '';
       document.querySelector('.bt-title').textContent = 'Thank you' + first + '. Your book is ready';
       if (!j.ready || !j.links.length) {

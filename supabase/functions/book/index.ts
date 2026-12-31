@@ -2,6 +2,7 @@
 //   POST {action:"checkout", ui?:"embedded", utm_*} -> embedded checkout client secret (with STRIPE_PUBLISHABLE_KEY), else a Checkout URL
 //   GET  ?session_id=cs_...                     -> confirms payment with Stripe, records the order, emails the buyer once,
 //                                                  alerts Selin once, sends Meta Purchase once, returns short-lived download links
+//   GET  ?d=<signed>                            -> download links from the email link (signature checked, no payment check)
 //   GET  ?sweep=1                               -> (cron) finds paid sessions from the last 2 days that never reached the thank-you page
 // The book lives in the private Storage bucket "book" as beyond-the-familiar.pdf.
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -68,6 +69,29 @@ async function sha256(v: string) {
   return Array.from(new Uint8Array(d)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// Download links in emails carry a signature, so they open the book without asking Stripe again.
+// Only this function can make one (it signs with a server-side key), and it only does so after a payment is confirmed.
+async function sign(data: string) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode("book-dl:" + Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(data)));
+  return Array.from(mac).map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+}
+const dlLink = async (data: string) => `${SITE}/book/thank-you/?d=${encodeURIComponent(data + "." + await sign(data))}`;
+async function verify(token: string) {
+  const i = token.lastIndexOf(".");
+  if (i < 1) return null;
+  const data = token.slice(0, i), sig = token.slice(i + 1);
+  return sig.length === 32 && sig === await sign(data) ? data : null;
+}
+async function fileLinks() {
+  const links = [];
+  for (const f of FILES) {
+    const { data } = await db.storage.from("book").createSignedUrl(f.path, 60 * 60 * 6, { download: f.name });
+    if (data?.signedUrl) links.push({ label: f.label, url: data.signedUrl });
+  }
+  return links;
+}
+
 function buyerEmail(first: string, link: string) {
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#4D4953;font-size:15px;line-height:1.6">
 <p>Hi ${esc(first || "there")},</p>
@@ -96,7 +120,7 @@ async function confirm(sessionId: string) {
     paid_at: new Date((s.created ?? Date.now() / 1000) * 1000).toISOString(),
   }, { onConflict: "stripe_session_id", ignoreDuplicates: true });
   const { data: o } = await db.from("book_orders").select("*").eq("stripe_session_id", s.id).single();
-  const link = `${SITE}/book/thank-you/?session_id=${encodeURIComponent(s.id)}`;
+  const link = await dlLink("o:" + o.id);
   const first = name.split(" ")[0];
 
   // Each step claims its column first, so two requests at once can't double-send.
@@ -173,15 +197,25 @@ Deno.serve(async (req) => {
       return json(h, { ok: true, processed: done });
     }
 
+    // Download link from the email: signature only, no payment check.
+    const d = url.searchParams.get("d");
+    if (d) {
+      const data = await verify(d);
+      if (!data) return json(h, { error: "INVALID_LINK" }, 403);
+      let first = "";
+      if (data.startsWith("o:")) {
+        const { data: o } = await db.from("book_orders").select("id,name,downloads").eq("id", data.slice(2)).maybeSingle();
+        if (o) { first = (o.name || "").split(" ")[0]; await db.from("book_orders").update({ downloads: (o.downloads ?? 0) + 1 }).eq("id", o.id); }
+      }
+      const links = await fileLinks();
+      return json(h, { ok: true, first_name: first, links, ready: links.length === FILES.length, from_email: true });
+    }
+
     const sid = url.searchParams.get("session_id") || "";
     if (!/^cs_(live|test)_[A-Za-z0-9]+$/.test(sid)) return json(h, { error: "INVALID" }, 400);
     const c = await confirm(sid);
     if (!c) return json(h, { error: "NOT_PAID" }, 402);
-    const links = [];
-    for (const f of FILES) {
-      const { data } = await db.storage.from("book").createSignedUrl(f.path, 60 * 60 * 6, { download: f.name });
-      if (data?.signedUrl) links.push({ label: f.label, url: data.signedUrl });
-    }
+    const links = await fileLinks();
     await db.from("book_orders").update({ downloads: (c.order.downloads ?? 0) + 1 }).eq("id", c.order.id);
     return json(h, { ok: true, first_name: c.first, email: c.email, value: c.amount / 100, links, ready: links.length === FILES.length });
   } catch (e) {
