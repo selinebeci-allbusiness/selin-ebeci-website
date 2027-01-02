@@ -480,6 +480,42 @@ function normBday(raw: unknown): string | null {
   return (d < 10 ? "0" : "") + d + "/" + (m < 10 ? "0" : "") + m;
 }
 
+// ---------- strategy sessions: earlier bookings, and texts to Selin ----------
+const isStrategy = (slug: string | null | undefined) => /strateg/i.test(String(slug ?? ""));
+// The same person on either site: matched by email, or by phone however it was typed.
+async function priorStrategy(email: string, phone: string) {
+  const ph = auPhone(phone), local = ph.startsWith("+61") ? "0" + ph.slice(3) : "";
+  const phones = [...new Set([ph, local, phone.trim()].filter((p) => p && !/[,()]/.test(p)))];
+  const ors = [`email.ilike.${email.replace(/[,()%*\\]/g, "")}`, ...phones.map((p) => `phone.eq.${p}`)];
+  const { data: clients } = await sb.from("clients").select("id, email, phone").or(ors.join(","));
+  const ids = (clients ?? []).map((c) => c.id);
+  if (!ids.length) return { noShow: null as any, upcoming: null as any };
+  const { data: rows } = await sb.from("bookings")
+    .select("id, client_id, starts_at, ends_at, status, google_event_id, appointment_types(slug, name, cancel_notice_minutes)")
+    .in("client_id", ids).in("status", ["confirmed", "no_show"]).order("starts_at");
+  const strat = (rows ?? []).filter((b: any) => isStrategy(b.appointment_types?.slug));
+  // A no-show is one marked as such, or a session that has ended without Selin marking it attended (completed).
+  const noShow = strat.filter((b) => b.status === "no_show" || (b.status === "confirmed" && Date.parse(b.ends_at) < Date.now())).pop() ?? null;
+  const up: any = strat.find((b) => b.status === "confirmed" && Date.parse(b.starts_at) > Date.now()) ?? null;
+  if (up) up.client = (clients ?? []).find((c) => c.id === up.client_id);
+  return { noShow, upcoming: up };
+}
+function smsWhen(iso: string) {
+  return new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Sydney", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+}
+// A text to Selin (brand.admin_sms, else the business phone). Logged with the booking's other notifications.
+async function adminSms(bookingId: string, clientId: string, biz: any, body: string) {
+  const to = auPhone((biz?.brand?.admin_sms as string) || biz?.phone || "");
+  if (!to) return;
+  const { data: n } = await sb.from("notifications").insert({ booking_id: bookingId, client_id: clientId, channel: "sms", kind: "admin_alert", status: "queued" }).select("id").single();
+  try {
+    const r = await sendSms(to, body, biz);
+    if (n) await sb.from("notifications").update((r as any).skipped ? { status: "skipped", error: "SMS provider not configured" } : { status: "sent", sent_at: new Date().toISOString() }).eq("id", n.id);
+  } catch (e) {
+    if (n) await sb.from("notifications").update({ status: "failed", error: String(e).slice(0, 500) }).eq("id", n.id);
+  }
+}
+
 // ---------- handlers ----------
 async function handleBook(body: any) {
   const ctx = await loadType(body.business, body.type);
@@ -533,6 +569,32 @@ async function handleBook(body: any) {
   const slot = slots.find((s) => s.start === start.toISOString());
   if (!slot) return json({ error: "Sorry, that time has just been taken. Please choose another." }, 409);
 
+  // Strategy sessions: one at a time per person, and no online booking after a no-show.
+  let replacing: any = null;
+  if (isStrategy(type.slug)) {
+    const prior = await priorStrategy(email, phone);
+    const contact = `call me on ${biz.phone ?? "0466 480 926"} or email ${biz.email ?? "hello@selinebeci.com"}`;
+    if (prior.noShow) {
+      const missed = new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Sydney", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(prior.noShow.starts_at));
+      const to = adminTo(biz) ?? biz.email;
+      if (to) await sendEmail(to, `Heads up: ${first} ${last} may contact you (no-show before)`, alertHtml(
+        `<p style="margin:0 0 10px;color:#9b2c2c"><strong>Heads up.</strong> ${esc(first)} ${esc(last)} (${esc(email)}, ${esc(phone)}) tried to book a ${esc(type.name)} for ${esc(adminWhen(start.toISOString(), body.timezone))}.</p>
+<p style="margin:0 0 10px">They were a <strong>no-show</strong> for their strategy session on ${esc(missed)}, so the booking was not made. They were asked to call or email you, so they may be in touch.</p>`, ""), fromHeader(biz)).catch((e) => console.error("noshow mail", e));
+      return json({ ok: false, blocked: true, message: `You've booked with me before\n\nIt looks like you booked a strategy session on ${missed} and weren't able to make it, so I can't book another one online.\n\nI'd still love to hear from you. Please ${contact}, and we'll find a time together.` });
+    }
+    const up = prior.upcoming;
+    if (up) {
+      const sameEmail = String(up.client.email ?? "").toLowerCase() === email;
+      const samePhone = auPhone(up.client.phone ?? "") === auPhone(phone);
+      if (!sameEmail || !samePhone) return json({ ok: false, blocked: true,
+        message: `You already have a strategy session booked\n\nPlease check your confirmation email for the time and the link to reschedule. If you need help, ${contact}.` });
+      const canMove = Date.parse(up.starts_at) - Date.now() > mins(up.appointment_types?.cancel_notice_minutes ?? 1440);
+      if (body.existing !== "move" || !canMove)
+        return json({ ok: false, existing: { start: up.starts_at, type: up.appointment_types?.name ?? "Strategy session", can_move: canMove, contact } });
+      replacing = up;
+    }
+  }
+
   // client upsert by email
   let { data: client } = await sb.from("clients").select("*").ilike("email", email).maybeSingle();
   if (!client) {
@@ -560,8 +622,16 @@ async function handleBook(body: any) {
     blocked_end: new Date(e + mins(type.padding_after_minutes ?? 0)).toISOString(),
     status: "confirmed", price_cents: 0, client_notes: body.notes ?? null, client_timezone: body.timezone ?? null,
     video_link: type.google_meet ? null : ((biz.brand?.video_link as string) ?? VIDEO_LINK ?? null), source: "web", coupon_id: coupon?.id ?? null,
+    rescheduled_from: replacing?.id ?? null,
   }).select("*").single();
   if (error) return json({ error: "Sorry, that time has just been taken. Please choose another." }, 409);
+  if (replacing) {
+    // The client chose to move their existing strategy session to this new time: the old one is cancelled quietly
+    // (their new confirmation email replaces it).
+    await sb.from("bookings").update({ status: "canceled", canceled_at: new Date().toISOString(), cancel_reason: "Moved by the client to a new time when booking again online" })
+      .eq("id", replacing.id).eq("status", "confirmed");
+    await googleCancel(replacing.google_event_id);
+  }
 
   if (coupon) await sb.from("coupons").update({ times_used: (coupon.times_used ?? 0) + 1 }).eq("id", coupon.id);
   if (fields?.length) {
@@ -576,8 +646,11 @@ async function handleBook(body: any) {
   await notify(booking.id, client.id, "confirmation", email, `Confirmed: ${type.name}, ${when}`, html, biz, !adminTo(biz), icsInvite("REQUEST", booking, type, biz, { name: `${first} ${last}`, email }));
   await confirmSms(booking, client.id, type, biz, first, phone, body.timezone || tz);
   const sydWhen = adminWhen(booking.starts_at, body.timezone);
-  if (adminTo(biz)) await notify(booking.id, client.id, "admin_alert", adminTo(biz)!, `New booking: ${first} ${last}, ${sydWhen}`,
-    alertHtml(`<p style="margin:0 0 6px">${esc(first)} ${esc(last)} (${esc(email)}, ${esc(phone)}) booked <strong>${esc(type.name)}</strong> for ${esc(sydWhen)}.</p>${booking.video_link ? `<p style="margin:0 0 6px">Meet: ${esc(booking.video_link)}</p>` : ""}${(fields ?? []).filter((f) => answers[f.id]).map((f) => `<p style="margin:0 0 6px"><strong>${esc(f.label)}</strong><br>${esc(String(answers[f.id]))}</p>`).join("")}${coupon ? `<p style="margin:0 0 6px"><strong>Coupon code</strong><br>${esc(coupon.code)}</p>` : ""}${body.notes ? `<p style="margin:0">Notes: ${esc(body.notes)}</p>` : ""}`, html), biz);
+  if (isStrategy(type.slug)) await adminSms(booking.id, client.id, biz, replacing
+    ? `Strategy session moved: ${first} ${last} is now ${smsWhen(booking.starts_at)} (was ${smsWhen(replacing.starts_at)}).`
+    : `New strategy session booked! ${first} ${last}, ${smsWhen(booking.starts_at)}. Yay! \u{1F389}`);
+  if (adminTo(biz)) await notify(booking.id, client.id, "admin_alert", adminTo(biz)!, `${replacing ? "Rescheduled" : "New booking"}: ${first} ${last}, ${sydWhen}`,
+    alertHtml(`<p style="margin:0 0 6px">${esc(first)} ${esc(last)} (${esc(email)}, ${esc(phone)}) ${replacing ? `already had a ${esc(replacing.appointment_types?.name ?? "strategy session")} on ${esc(fmtWhen(replacing.starts_at, "Australia/Sydney"))} and chose to move it to` : "booked"} <strong>${esc(type.name)}</strong> for ${esc(sydWhen)}.</p>${booking.video_link ? `<p style="margin:0 0 6px">Meet: ${esc(booking.video_link)}</p>` : ""}${(fields ?? []).filter((f) => answers[f.id]).map((f) => `<p style="margin:0 0 6px"><strong>${esc(f.label)}</strong><br>${esc(String(answers[f.id]))}</p>`).join("")}${coupon ? `<p style="margin:0 0 6px"><strong>Coupon code</strong><br>${esc(coupon.code)}</p>` : ""}${body.notes ? `<p style="margin:0">Notes: ${esc(body.notes)}</p>` : ""}`, html), biz);
 
   return json({ ok: true, booking: { start: booking.starts_at, end: booking.ends_at, type: type.name, token: booking.manage_token, video_link: booking.video_link } });
 }

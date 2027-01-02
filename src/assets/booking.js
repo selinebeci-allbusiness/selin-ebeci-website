@@ -237,9 +237,10 @@
       if (wrong) return flagField(form, wrong.id, wrong.must_message || "Please check this answer.");
       w.answers = readAnswers(form);
       btn.disabled = true; btn.textContent = "Booking…";
-      post({ action: "book", business: business, type: type, start: state.slot.start, timezone: clientTz,
-        first_name: w.first_name, last_name: w.last_name, email: w.email, phone: w.phone, coupon: "", answers: w.answers })
-        .then(function (r) { if (r.blocked) return blockedMsg(r.message); done(r.booking, w.email, { first_name: w.first_name, last_name: w.last_name, phone: w.phone }); })
+      var payload = { action: "book", business: business, type: type, start: state.slot.start, timezone: clientTz,
+        first_name: w.first_name, last_name: w.last_name, email: w.email, phone: w.phone, coupon: "", answers: w.answers };
+      post(payload)
+        .then(function (r) { booked(r, payload, w.email, { first_name: w.first_name, last_name: w.last_name, phone: w.phone }); })
         .catch(function (e) {
           if (e.fieldId) return showConfirm(e.message, e.fieldId);
           if (/taken/i.test(e.message)) { state.slots = state.slots.filter(function (x) { return x.start !== state.slot.start; }); fail2(e.message); }
@@ -360,9 +361,10 @@
       if (wrong) return flagField(form, wrong.id, wrong.must_message || "Please check this answer.");
       (state.info.fields || []).forEach(function (f) { var v = fd.get(f.id); if (v !== null && v !== "") answers[f.id] = f.field_type === "birthday" ? (normBday(v) || v) : v; });
       var btn = form.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "Booking…";
-      post({ action: "book", business: business, type: type, start: state.slot.start, timezone: clientTz,
-        first_name: fd.get("first_name"), last_name: fd.get("last_name"), email: fd.get("email"), phone: fd.get("phone"), coupon: (fd.get("coupon") || "").trim(), answers: answers })
-        .then(function (r) { if (r.blocked) return blockedMsg(r.message); done(r.booking, fd.get("email"), { first_name: fd.get("first_name"), last_name: fd.get("last_name"), phone: fd.get("phone") }); })
+      var payload = { action: "book", business: business, type: type, start: state.slot.start, timezone: clientTz,
+        first_name: fd.get("first_name"), last_name: fd.get("last_name"), email: fd.get("email"), phone: fd.get("phone"), coupon: (fd.get("coupon") || "").trim(), answers: answers };
+      post(payload)
+        .then(function (r) { booked(r, payload, fd.get("email"), { first_name: fd.get("first_name"), last_name: fd.get("last_name"), phone: fd.get("phone") }); })
         .catch(function (e) {
           if (e.fieldId) { btn.disabled = false; btn.textContent = "Confirm booking"; return flagField(form, e.fieldId, e.message); }
           if (/taken/i.test(e.message)) { state.slots = state.slots.filter(function (x) { return x.start !== state.slot.start; }); fail2(e.message); }
@@ -380,6 +382,49 @@
     }
     function fail2(msg) { showDays(); root.insertBefore(el("p", { class: "sbk-error", role: "alert", text: msg }), root.firstChild); }
 
+    // What the server said about a booking attempt: booked, blocked, or they already have a strategy session.
+    function booked(r, payload, email, who) {
+      if (r.blocked) return blockedMsg(r.message);
+      if (r.existing) return existingMsg(r.existing, payload, email, who);
+      done(r.booking, email, who);
+    }
+    function existingMsg(x, payload, email, who) {
+      var when = function (iso) { return fmt(iso, { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }); };
+      var err = el("p", { class: "sbk-error", role: "alert", hidden: true });
+      function keep() {
+        render([el("div", { class: "sbk-done", role: "status" }, [
+          el("span", { class: "label", text: "Your session stays the same" }),
+          el("h3", { text: when(x.start) }),
+          el("p", { text: "Your original confirmation email has the details and the link to join. I look forward to meeting you!" }),
+        ])]);
+        root.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      function move(ev) {
+        var btn = ev.target; btn.disabled = true; btn.textContent = "Moving…";
+        post(Object.assign({}, payload, { existing: "move" }))
+          .then(function (r) { booked(r, payload, email, who); })
+          .catch(function (e) {
+            if (/taken/i.test(e.message)) { state.slots = state.slots.filter(function (s) { return s.start !== payload.start; }); return fail2(e.message); }
+            btn.disabled = false; btn.textContent = "Move it to the new time"; err.textContent = e.message; err.hidden = false;
+          });
+      }
+      render([el("div", { class: "sbk-done sbk-existing", role: "status" }, [
+        el("span", { class: "label", text: "You already have a strategy session booked" }),
+        el("h3", { text: when(x.start) }),
+        el("p", { class: "sbk-small", text: x.type }),
+      ].concat(x.can_move ? [
+        el("p", {}, ["You've just chosen ", el("strong", { text: when(payload.start) }), ". Would you like to move your session to this new time, or keep the one you already have?"]),
+        err,
+        el("div", { class: "sbk-actions", style: "justify-content:center;flex-wrap:wrap" }, [
+          el("button", { type: "button", class: "btn", text: "Move it to the new time", onclick: move }),
+          el("button", { type: "button", class: "sbk-link", text: "Keep my existing time", onclick: keep }),
+        ]),
+      ] : [
+        el("p", { text: "It's less than 24 hours away, so it can't be moved online. If you need to change it, please " + x.contact + "." }),
+        el("div", { class: "sbk-actions", style: "justify-content:center" }, [el("button", { type: "button", class: "btn", text: "Keep my existing time", onclick: keep })]),
+      ]))]);
+      root.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
     function blockedMsg(msg) {
       render([el("div", { class: "sbk-done sbk-blocked", role: "status" }, [
         el("span", { class: "label", text: "We can't book this session" }),
