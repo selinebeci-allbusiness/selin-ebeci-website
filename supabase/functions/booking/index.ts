@@ -496,6 +496,7 @@ async function priorStrategy(email: string, phone: string) {
   const strat = (rows ?? []).filter((b: any) => isStrategy(b.appointment_types?.slug));
   // A no-show is one marked as such, or a session that has ended without Selin marking it attended (completed).
   const noShow = strat.filter((b) => b.status === "no_show" || (b.status === "confirmed" && Date.parse(b.ends_at) < Date.now())).pop() ?? null;
+  if (noShow) (noShow as any).client = (clients ?? []).find((c) => c.id === noShow.client_id);
   const up: any = strat.find((b) => b.status === "confirmed" && Date.parse(b.starts_at) > Date.now()) ?? null;
   if (up) up.client = (clients ?? []).find((c) => c.id === up.client_id);
   return { noShow, upcoming: up };
@@ -514,6 +515,31 @@ async function adminSms(bookingId: string, clientId: string, biz: any, body: str
   } catch (e) {
     if (n) await sb.from("notifications").update({ status: "failed", error: String(e).slice(0, 500) }).eq("id", n.id);
   }
+}
+
+// Someone who missed a strategy session (or it was never marked attended) tries to book again: they're stopped and asked
+// to call or email, and Selin gets a heads-up. The missed date is only shown when both the email and phone match.
+async function noShowBlock(biz: any, type: any, c: { first: string; last: string; email: string; phone: string }, missedBooking: any, wanted: string | null) {
+  const contact = `call me on ${biz.phone ?? "0466 480 926"} or email ${biz.email ?? "hello@selinebeci.com"}`;
+  const missed = new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Sydney", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(missedBooking.starts_at));
+  const to = adminTo(biz) ?? biz.email;
+  if (to) await sendEmail(to, `Heads up: ${c.first} ${c.last} may contact you (no-show before)`, alertHtml(
+    `<p style="margin:0 0 10px;color:#9b2c2c"><strong>Heads up.</strong> ${esc(c.first)} ${esc(c.last)} (${esc(c.email)}, ${esc(c.phone)}) tried to book a ${esc(type.name)}${wanted ? ` for ${esc(wanted)}` : ""}.</p>
+<p style="margin:0 0 10px">They were a <strong>no-show</strong> for their strategy session on ${esc(missed)}, so they couldn't book online. They were asked to call or email you, so they may be in touch.</p>`, ""), fromHeader(biz)).catch((e) => console.error("noshow mail", e));
+  const mc: any = missedBooking.client ?? {};
+  const full = String(mc.email ?? "").toLowerCase() === c.email && auPhone(mc.phone ?? "") === auPhone(c.phone);
+  return { ok: false, blocked: true, message: `You've booked with me before\n\nIt looks like you booked a strategy session${full ? ` on ${missed}` : ""} and weren't able to make it, so I can't book another one online.\n\nI'd still love to hear from you. Please ${contact}, and we'll find a time together.` };
+}
+// Step 1 of the booking page (name, email, phone): stops a past no-show before they choose a time.
+async function handlePrecheck(body: any) {
+  const ctx = await loadType(body.business, body.type);
+  if (!ctx || !isStrategy(ctx.type.slug)) return json({ ok: true });
+  const first = String(body.first_name ?? "").trim(), last = String(body.last_name ?? "").trim();
+  const email = String(body.email ?? "").trim().toLowerCase(), phone = String(body.phone ?? "").trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !phone) return json({ ok: true });
+  const prior = await priorStrategy(email, phone);
+  if (prior.noShow) return json(await noShowBlock(ctx.biz, ctx.type, { first, last, email, phone }, prior.noShow, null));
+  return json({ ok: true });
 }
 
 // ---------- handlers ----------
@@ -574,14 +600,7 @@ async function handleBook(body: any) {
   if (isStrategy(type.slug)) {
     const prior = await priorStrategy(email, phone);
     const contact = `call me on ${biz.phone ?? "0466 480 926"} or email ${biz.email ?? "hello@selinebeci.com"}`;
-    if (prior.noShow) {
-      const missed = new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Sydney", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(prior.noShow.starts_at));
-      const to = adminTo(biz) ?? biz.email;
-      if (to) await sendEmail(to, `Heads up: ${first} ${last} may contact you (no-show before)`, alertHtml(
-        `<p style="margin:0 0 10px;color:#9b2c2c"><strong>Heads up.</strong> ${esc(first)} ${esc(last)} (${esc(email)}, ${esc(phone)}) tried to book a ${esc(type.name)} for ${esc(adminWhen(start.toISOString(), body.timezone))}.</p>
-<p style="margin:0 0 10px">They were a <strong>no-show</strong> for their strategy session on ${esc(missed)}, so the booking was not made. They were asked to call or email you, so they may be in touch.</p>`, ""), fromHeader(biz)).catch((e) => console.error("noshow mail", e));
-      return json({ ok: false, blocked: true, message: `You've booked with me before\n\nIt looks like you booked a strategy session on ${missed} and weren't able to make it, so I can't book another one online.\n\nI'd still love to hear from you. Please ${contact}, and we'll find a time together.` });
-    }
+    if (prior.noShow) return json(await noShowBlock(biz, type, { first, last, email, phone }, prior.noShow, adminWhen(start.toISOString(), body.timezone)));
     const up = prior.upcoming;
     if (up) {
       const sameEmail = String(up.client.email ?? "").toLowerCase() === email;
@@ -1004,6 +1023,7 @@ Deno.serve(async (req) => {
         if (!(await canManageBookings(req))) return json({ error: "Admin access required." }, 403);
         return handleAdminBook(body);
       }
+      if (body.action === "precheck") return handlePrecheck(body);
       if (body.action === "book") return handleBook(body);
       if (body.action === "cancel") return handleCancel(String(body.token ?? ""), body.reason);
       if (body.action === "reschedule") return handleReschedule(String(body.token ?? ""), String(body.start ?? ""), validTz(body.timezone) ? body.timezone : undefined);

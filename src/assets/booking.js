@@ -188,8 +188,14 @@
           body: JSON.stringify(Object.assign({ list: "strategy_details", first_name: state.who.first_name, last_name: state.who.last_name, email: state.who.email, phone: state.who.phone },
             window.sbSourceTags ? window.sbSourceTags() : {})) }).catch(function () {});
       } catch (e) {}
-      showDays();
-      root.scrollIntoView({ behavior: "smooth", block: "start" });
+      // A past no-show is stopped here, before choosing a time. If the check can't run, carry on: booking checks again.
+      var btn = ev.target.querySelector("button[type=submit]");
+      if (btn) { btn.disabled = true; btn.textContent = "One moment…"; }
+      var w = state.who;
+      post({ action: "precheck", business: business, type: type, first_name: w.first_name, last_name: w.last_name, email: w.email, phone: w.phone })
+        .then(function (r) { if (r && r.blocked) return blockedMsg(r.message); next(); })
+        .catch(next);
+      function next() { showDays(); root.scrollIntoView({ behavior: "smooth", block: "start" }); }
     }
 
     // Step 3 for free sessions: the chosen time, the client form questions, then confirm.
